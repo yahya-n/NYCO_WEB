@@ -83,14 +83,14 @@ const publicQuery = `
     AND (c.type <> 'legal' OR ?1 = 1 OR (
       json_extract(r.data, '$.legal.effectiveDate') <= ?2 AND length(COALESCE(json_extract(r.data, '$.legal.contactEmail'), '')) > 0
       AND length(COALESCE(json_extract(r.data, '$.body'), '')) > 0 AND json_array_length(r.data, '$.sections') > 0
-      AND (c.path <> '/privacy/' OR (json_extract(r.data, '$.legal.retentionDays') = ?3
+      AND (c.path <> '/privacy/' OR (CAST(json_extract(r.data, '$.legal.retentionDays') AS INTEGER) = ?3
         AND json_extract(r.data, '$.legal.retentionPolicyRef') = ?4 AND json_array_length(r.data, '$.legal.processors') > 0))))
     AND NOT EXISTS (SELECT 1 FROM content_revocations WHERE revision_id = r.id)
 `;
 
 function publicArgs(locals: StoreLocals) {
   const retention = getRetentionPolicy(locals);
-  return [Number(Boolean(locals.localPreview)), currentPolicyDate(), retention?.days ?? null, retention?.policyRef ?? null];
+  return [Number(Boolean(locals.localPreview || locals.stagingPreview)), currentPolicyDate(), retention?.days ?? null, retention?.policyRef ?? null];
 }
 
 function toRevision(row: RevisionRow): Revision {
@@ -224,7 +224,7 @@ export async function getPublicForm(locals: StoreLocals): Promise<PublicForm> {
   const { serviceCodes, ...copy } = config;
   const services = serviceCodes.flatMap(code => serviceCatalog.filter(item => item.code === code));
   const fallback = copy.fallbackEmail || locals.fallbackEmail;
-  const formOpen = Boolean(row && row.emergency_closed === 0 && row.legal_ready && config.enabled && locals.attemptSecret);
+  const formOpen = Boolean(!locals.stagingPreview && row && row.emergency_closed === 0 && row.legal_ready && config.enabled && locals.attemptSecret);
   return {
     ...copy,
     fallbackEmail: fallback && validPublicEmail(fallback) ? fallback : undefined,
@@ -279,7 +279,7 @@ interface HistoryRow {
 export async function listRevisions(locals: StoreLocals, id: string) {
   const { results } = await ownerDatabase(locals).prepare(`
     SELECT r.id, json_extract(r.data, '$.title') AS title, r.created_at AS savedAt, r.version,
-      (r.id = c.draft_revision_id) AS isDraft, COALESCE(r.id = p.revision_id, 0) AS isPublished,
+      (r.id = c.draft_revision_id) AS isDraft, CASE WHEN r.id = p.revision_id THEN 1 ELSE 0 END AS isPublished,
       (v.revision_id IS NOT NULL) AS revoked,
       (${revisionEligibilitySql('r')} AND v.revision_id IS NULL) AS eligible,
       r.eligibility, a.reference AS approvalRef, a.approved_at AS approvedAt

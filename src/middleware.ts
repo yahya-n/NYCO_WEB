@@ -4,10 +4,10 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { getFormerProjectRoute, getRevision, listPublicPages } from './lib/server/store';
 import { validPublicEmail } from './lib/server/legal-policy';
 import { brandPath } from './data/content-metadata';
+import { authenticateHostedOwner, hostedOwnerCookie } from './lib/server/hosted-owner';
 
 const publicHost = 'nyco.company';
 const ownerHost = 'owner.nyco.company';
-const publicOrigin = `https://${publicHost}`;
 const localCookie = 'nyco_local_owner';
 const localOrigin = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/;
 const localSigningKey = 'nyco-loopback-preview-session-v1';
@@ -58,18 +58,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const path = url.pathname;
   const config = env as NycoBindings;
   const local = import.meta.env.DEV && localOrigin.test(url.origin);
+  const publicOrigin = (config.PUBLIC_ORIGIN ?? config.RENDER_EXTERNAL_URL ?? `https://${publicHost}`).replace(/\/$/, '');
+  const ownerOrigin = (config.OWNER_ORIGIN ?? `https://${ownerHost}`).replace(/\/$/, '');
   const publicSite = url.origin === publicOrigin;
-  const ownerSite = url.origin === `https://${ownerHost}`;
+  const ownerSite = url.origin === ownerOrigin && ownerOrigin !== publicOrigin;
+  const stagingPreview = config.RENDER_PREVIEW === 'true' && publicOrigin === config.RENDER_EXTERNAL_URL
+    && /^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(publicOrigin);
+  const hostedOwner = Boolean(config.RENDER_EXTERNAL_URL);
   const ownerPath = path === '/owner' || path.startsWith('/owner/');
   const localEntry = /^\/api\/local-owner\/(?:session|sign-out)\/?$/.test(path);
   const adminApi = path === '/api/v1/admin' || path.startsWith('/api/v1/admin/');
-  const ownerRequest = ownerSite || (local && (ownerPath || adminApi || localEntry));
+  const previewOwner = Boolean(stagingPreview && publicSite && (ownerPath || adminApi));
+  const ownerRequest = ownerSite || previewOwner || (local && (ownerPath || adminApi || localEntry));
+  const signInPath = ownerSite ? '/sign-in/' : '/owner/sign-in/';
+  const signIn = path === signInPath || path === signInPath.slice(0, -1);
   const recoveryMode = config.RECOVERY_MODE === 'true';
   const recoveryPage = /^\/(?:owner\/)?recovery\/?$/.test(path);
   const recoveryApi = /^\/api\/v1\/admin\/recovery\/reconcile\/?$/.test(path);
 
   if (!local && !publicSite && !ownerSite) return reply('Page not found', 404);
-  if ((!local && localEntry) || (!local && ownerPath) || (publicSite && adminApi)
+  if ((!local && localEntry) || (!local && !previewOwner && ownerPath) || (publicSite && !previewOwner && adminApi)
     || (ownerSite && path.startsWith('/api/') && !adminApi)) return reply('Page not found', 404);
   const fallback = local ? 'hello@nyco.example' : config.PUBLIC_FALLBACK_EMAIL;
   const fallbackEmail = fallback && validPublicEmail(fallback) ? fallback : undefined;
@@ -79,8 +87,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (publicSite && config.SITE_RELEASE_ENABLED !== 'true') return reply('Website unavailable', 503);
 
   locals.localPreview = local;
+  locals.stagingPreview = stagingPreview;
+  locals.hostedOwner = hostedOwner;
   locals.publicOrigin = local ? url.origin : publicOrigin;
-  locals.ownerBase = local ? '/owner' : '';
+  locals.ownerBase = local || previewOwner ? '/owner' : '';
   locals.isOwner = false;
   locals.csrfToken = '';
   locals.db = config.DB;
@@ -92,7 +102,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   locals.requirePublishedTerms = config.TERMS_REQUIRED === 'true';
   const attemptSecret = local ? 'nyco-local-inquiries-synthetic-data-only' : config.INQUIRY_ATTEMPT_SECRET;
   locals.attemptSecret = attemptSecret && attemptSecret.trim().length >= 32 ? attemptSecret : undefined;
-  locals.cfClientIp = local ? '127.0.0.1' : request.headers.get('CF-Connecting-IP') ?? undefined;
+  locals.cfClientIp = local ? '127.0.0.1' : hostedOwner
+    ? request.headers.get('X-Forwarded-For')?.split(',').at(-1)?.trim()
+    : request.headers.get('CF-Connecting-IP') ?? undefined;
   locals.fallbackEmail = fallbackEmail;
 
   if (localEntry) {
@@ -126,6 +138,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
         locals.owner = 'Yahya';
         session = value;
       }
+    } else if (hostedOwner) {
+      session = cookies.get(hostedOwnerCookie)?.value ?? '';
+      locals.owner = await authenticateHostedOwner(config, session);
     } else if (config.SESSION_SECRET && config.SESSION_SECRET.length >= 32) {
       session = request.headers.get('Cf-Access-Jwt-Assertion') ?? '';
       locals.owner = await accessOwner(config, session);
@@ -137,17 +152,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
         local ? localSigningKey : config.SESSION_SECRET!,
         `nyco:csrf:${url.origin}:${session}`,
       );
-    } else if (!adminApi && local && path !== '/owner/sign-in/' && path !== '/owner/sign-in') {
+    } else if (!adminApi && (local || hostedOwner) && !signIn) {
       return new Response(null, {
         status: 303,
-        headers: { Location: '/owner/sign-in/', 'Cache-Control': 'no-store' },
+        headers: { Location: signInPath, 'Cache-Control': 'no-store' },
       });
-    } else if (!local) {
+    } else if (!local && !(hostedOwner && signIn)) {
       return reply('Access denied', 403);
     }
   }
 
-  if (recoveryMode && !recoveryPage && !recoveryApi && path !== '/owner/sign-in/' && path !== '/owner/sign-in') {
+  if (recoveryMode && !recoveryPage && !recoveryApi && !signIn) {
     return reply('Recovery in progress', 503);
   }
 
@@ -183,6 +198,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     headers.set('Content-Security-Policy', `default-src 'self'; base-uri 'none'; form-action ${formAction}; frame-ancestors ${frameAncestors}; frame-src 'self'; object-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'`);
   }
   headers.set('Cache-Control', ownerRequest || local ? 'private, no-store' : 'no-store');
-  if (ownerRequest || local) headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (ownerRequest || local || stagingPreview) headers.set('X-Robots-Tag', 'noindex, nofollow');
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 });

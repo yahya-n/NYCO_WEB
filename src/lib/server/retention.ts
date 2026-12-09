@@ -34,7 +34,7 @@ export async function getInquiryRetention(locals: StoreLocals) {
     db.prepare(`SELECT i.id, i.version, d.operation_id AS operationId, d.disposed_at AS disposedAt
       FROM inquiry_dispositions d JOIN inquiries i ON i.id = d.id
       JOIN mutation_ops m ON m.id = d.operation_id AND m.kind = 'delete_inquiry'
-      WHERE json_extract(m.result, '$.pending') = 1 ORDER BY d.disposed_at, i.id LIMIT 25`).all<PendingDeletion>(),
+      WHERE CAST(json_extract(m.result, '$.pending') AS INTEGER) = 1 ORDER BY d.disposed_at, i.id LIMIT 25`).all<PendingDeletion>(),
     db.prepare(`SELECT ${metadata} ${visible} AND i.delete_due_at IS NULL ORDER BY i.created_at, i.id LIMIT 25`)
       .all<Omit<ScheduledInquiry, 'deleteDueAt'>>(),
   ]);

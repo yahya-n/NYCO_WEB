@@ -14,14 +14,14 @@ interface Props {
 const { title, description, nav, noIndex, hasInsights } = Astro.props;
 const path = nav ?? Astro.url.pathname;
 const canonicalPath = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
-const canonical = new URL(canonicalPath, 'https://nyco.company').href;
+const canonical = new URL(canonicalPath, Astro.locals.publicOrigin).href;
 const { primary: topLinks, serviceLinks, explore, brand, pages } = await getPublicNavigation(Astro.locals, hasInsights);
 const current = pages.find(page => page.path === canonicalPath);
 const seo = current?.seo;
 const headingTitle = seo?.title || title;
 const pageTitle = headingTitle === brand.displayName || headingTitle.endsWith(` | ${brand.displayName}`)
   ? headingTitle : `${headingTitle} | ${brand.displayName}`;
-const indexable = !Astro.locals.localPreview && !Astro.locals.previewFrame && !noIndex && (Astro.response.status ?? 200) < 400;
+const indexable = !Astro.locals.localPreview && !Astro.locals.stagingPreview && !Astro.locals.previewFrame && !noIndex && (Astro.response.status ?? 200) < 400;
 const descriptionText = description || current?.description;
 const socialTitle = seo?.socialTitle || pageTitle;
 const socialDescription = seo?.socialDescription || descriptionText;

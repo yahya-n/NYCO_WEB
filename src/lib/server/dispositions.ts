@@ -172,7 +172,7 @@ export async function reconcileRestoredDatabase(primary: Database, journal: Data
               AND v.disposition_ref = a.disposition_ref AND v.revoked_at = a.occurred_at))`).bind(input),
       primary.prepare(`WITH applied AS (${events})
         UPDATE mutation_ops SET result = '{"deleted":true}' WHERE kind = 'delete_inquiry'
-          AND json_extract(result, '$.pending') = 1 AND EXISTS (SELECT 1 FROM applied a
+          AND CAST(json_extract(result, '$.pending') AS INTEGER) = 1 AND EXISTS (SELECT 1 FROM applied a
             JOIN inquiry_dispositions d ON d.id = a.target_id AND d.attempt_hash = a.attempt_hash
               AND d.operation_id = a.operation_id AND d.disposed_at = a.occurred_at
             WHERE a.kind = 'inquiry' AND a.operation_id = mutation_ops.id AND a.target_id = mutation_ops.target

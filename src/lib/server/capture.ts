@@ -63,10 +63,10 @@ export async function checkRateLimit(locals: StoreLocals, scope: string, maximum
   const bucket = await signature(await keyFor(locals), `rate:${scope}:${window}:${address}`);
   const [count] = await db.batch<{ hits: number }>([
     db.prepare(`INSERT INTO rate_windows (bucket, window) VALUES (?, ?)
-      ON CONFLICT (bucket, window) DO UPDATE SET hits = hits + 1 WHERE hits < ? RETURNING hits`)
+      ON CONFLICT (bucket, window) DO UPDATE SET hits = rate_windows.hits + 1 WHERE rate_windows.hits < ? RETURNING hits`)
       .bind(bucket, window, maximum),
-    db.prepare(`DELETE FROM rate_windows WHERE rowid IN
-      (SELECT rowid FROM rate_windows WHERE window < ? LIMIT 25)`).bind(window - 4),
+    db.prepare(`DELETE FROM rate_windows WHERE (bucket, "window") IN
+      (SELECT bucket, "window" FROM rate_windows WHERE "window" < ? LIMIT 25)`).bind(window - 4),
   ]);
   if (!count.results[0]) throw new RequestError(429, 'rate_limited');
 }
@@ -154,7 +154,7 @@ export async function submitInquiry(locals: StoreLocals, body: Record<string, un
       JOIN release_routes rr ON rr.generation = l.generation AND rr.item_id = 'contact-form'
       JOIN content_revisions r ON r.id = rr.revision_id
       JOIN capture_control k ON k.singleton = 1
-      WHERE l.singleton = 1 AND r.id = ? AND k.emergency_closed = 0 AND json_extract(r.data, '$.config.enabled') = 1
+      WHERE l.singleton = 1 AND r.id = ? AND k.emergency_closed = 0 AND CAST(json_extract(r.data, '$.config.enabled') AS INTEGER) = 1
         AND ${revisionEligibilitySql('r')}
         AND ${captureLegalSql('l')}
         AND NOT EXISTS (SELECT 1 FROM content_revocations WHERE revision_id = r.id)

@@ -23,6 +23,7 @@ export interface StoreLocals {
   retentionDays?: number;
   retentionPolicyRef?: string;
   localPreview?: boolean;
+  stagingPreview?: boolean;
   attemptSecret?: string;
   cfClientIp?: string;
   fallbackEmail?: string;

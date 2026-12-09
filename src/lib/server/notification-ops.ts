@@ -118,7 +118,7 @@ export async function runMailTest(locals: StoreLocals, key: string, input: Recor
   const outcome = await sendBoundedNotification(provider, {
     idempotencyKey: `nyco-email-test:${key}`,
     subject: 'NYCO notification test',
-    body: 'This is a test of the NYCO Gmail notification setup. No inquiry was submitted.',
+    body: 'This is a test of the NYCO inquiry notification setup.',
   });
   const state: TestStatus = outcome.status === 'accepted' ? 'provider_accepted' : outcome.status === 'unknown' ? 'unknown' : 'failed';
   const reason = outcome.status === 'accepted' ? null : outcome.status === 'unknown' ? 'acceptance_unconfirmed' : outcome.category;

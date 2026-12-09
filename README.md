@@ -44,3 +44,15 @@ The checked-in Wrangler configuration uses a local database identifier. Producti
 Before enabling inquiry capture, set `INQUIRY_ATTEMPT_SECRET` as a Worker secret generated from at least 32 random bytes.
 
 On a provisioned Worker, bind `GMAIL_SMTP_USERNAME` and `GMAIL_SMTP_TO` as server variables and `GMAIL_SMTP_APP_PASSWORD` as a Worker secret. Each capture starts its own notification attempt. The Worker also supports a Cron Trigger for bounded retries of due notifications once the production schedule is approved. SMTP outcomes with uncertain acceptance are left for manual review.
+
+### Render, Supabase and Cloudinary
+
+Select a Free Node web service. Set the build command to `npm ci && npm run build:render` and the start command to `npm run start:render`. Render supplies `PORT` and `RENDER_EXTERNAL_URL`.
+
+Run `node scripts/render-schema.mjs` against a fresh pair of private schemas in Supabase. Set `NYCO_DATABASE_URL` and `NYCO_JOURNAL_DATABASE_URL` to separate TLS connection strings. Give the journal role read and insert access to `nyco_dispositions.disposition_events` and usage on its identity sequence. Use Supabase's official root certificate for `NYCO_DATABASE_CA`. A primary restore must target a separate schema and leave `nyco_dispositions` current.
+
+For the Render preview, seed with `node scripts/render-preview.mjs` and set `SITE_RELEASE_ENABLED=true` and `RENDER_PREVIEW=true`. The preview hostname serves starter pages with `noindex` and keeps inquiry capture closed. The owner workspace is at `/owner/` after the exact Supabase user ID and email are set as `OWNER_SUBJECT` and `OWNER_EMAIL`. Also set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and a random `SESSION_SECRET`. The owner signs in with a password and verifies a code from an authenticator app.
+
+Store the authenticated Cloudinary connection URL in the `CLOUDINARY_URL` secret. The app uploads both WebP variants as authenticated assets and serves them through its existing media permission checks. For email on Render Free, configure `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while the service is awake.
+
+For a live release, set `PUBLIC_ORIGIN` and `OWNER_ORIGIN` to the verified HTTPS domains and remove `RENDER_PREVIEW`. Publish approved site revisions and configure the privacy policy, fallback address and retention settings before opening the form. Review the release and recovery steps in the [deployment runbook](docs/10-DEPLOYMENT-AND-TESTING-RUNBOOK.md).

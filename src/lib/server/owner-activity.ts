@@ -32,7 +32,7 @@ export async function listOwnerActivity(locals: StoreLocals, filter: Filter) {
     SELECT kind, created_at AS timestamp,
       CASE
         WHEN kind = 'delete_inquiry' AND json_valid(result)
-          THEN COALESCE(json_extract(result, '$.pending') = 1, 0)
+          AND CAST(json_extract(result, '$.pending') AS INTEGER) = 1 THEN 1
         ELSE 0
       END AS pending
     FROM mutation_ops WHERE kind IN (${kinds.map(() => '?').join(',')})

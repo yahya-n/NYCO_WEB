@@ -13,16 +13,23 @@
     "setup:gmail": "node scripts/setup-gmail.mjs",
     "check": "astro check",
     "build": "astro build",
+    "build:render": "NYCO_RUNTIME=render astro build",
+    "start:render": "HOST=0.0.0.0 node ./dist/server/entry.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "14.4.10",
+    "@astrojs/node": "11.1.15",
+    "@supabase/supabase-js": "2.120.0",
     "astro": "7.4.13",
-    "jose": "6.3.0"
+    "cloudinary": "2.11.0",
+    "jose": "6.3.0",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@cloudflare/workers-types": "5.20261203.1",
+    "@types/pg": "8.23.1",
     "miniflare": "5.20261201.0-beta",
     "typescript": "6.0.3",
     "wrangler": "4.171.0"

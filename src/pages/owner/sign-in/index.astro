@@ -1,7 +1,11 @@
 ---
 import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import { env } from 'cloudflare:workers';
+import { hostedSignIn } from '../../../lib/server/hosted-owner';
 const base = Astro.locals.ownerBase ?? '/owner';
-if (Astro.locals.isOwner) return Astro.redirect(base + '/');
+if (Astro.locals.isOwner && Astro.request.method !== 'POST') return Astro.redirect(base + '/');
+const login = Astro.locals.hostedOwner ? await hostedSignIn(Astro, env) : undefined;
+if (login?.redirect) return Astro.redirect(login.redirect, 303);
 ---
 <OwnerLayout title="Sign in" gateway>
   <section class="owner-panel owner-gateway-panel">
@@ -13,6 +17,28 @@ if (Astro.locals.isOwner) return Astro.redirect(base + '/');
           <button class="owner-btn owner-primary" type="submit">Open local CMS <span aria-hidden="true">→</span></button>
         </form>
       </>
+    ) : login?.stage === 'password' || login?.stage === 'code' ? (
+      <>
+        {login.error && <p role="alert">{login.error}</p>}
+        {login.setupKey && (
+          <div>
+            <p>Scan the QR code or enter the setup key in your authenticator app.</p>
+            {login.qr && <img src={login.qr} width="180" height="180" alt="Authenticator setup QR code" />}
+            <p><strong>Setup key</strong> <code>{login.setupKey}</code></p>
+          </div>
+        )}
+        <form method="post" action={base + '/sign-in/'} class="owner-form">
+          {login.stage === 'password' ? (
+            <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="1024" /></label>
+          ) : (
+            <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required /></label>
+          )}
+          <button name="action" value={login.stage} class="owner-btn owner-primary" type="submit">{login.stage === 'password' ? 'Continue' : 'Sign in'}</button>
+          {login.stage === 'code' && <button name="action" value="restart" class="owner-btn" type="submit" formnovalidate>Start over</button>}
+        </form>
+      </>
+    ) : login ? (
+      <p>Owner sign-in is awaiting account setup.</p>
     ) : (
       <p>The NYCO CMS requires the owner’s verified identity and multi-factor authentication. Sign in through the owner workspace’s access provider.</p>
     )}

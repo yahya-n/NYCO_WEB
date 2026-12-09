@@ -14,7 +14,7 @@ const implementedPaths = new Set([
 
 export const GET: APIRoute = async ({ locals }) => {
   const headers = { 'Cache-Control': 'no-store' };
-  if (locals.localPreview) return new Response('Page not found', { status: 404, headers });
+  if (locals.localPreview || locals.stagingPreview) return new Response('Page not found', { status: 404, headers });
 
   try {
     const pages = await listPublicPages(locals);

@@ -1,29 +1,38 @@
 interface NycoBindings {
-  DB?: import("@cloudflare/workers-types").D1Database;
+  DB?: import('./lib/server/database').Database;
   SITE_RELEASE_ENABLED?: string;
   ACCESS_TEAM_ORIGIN?: string;
   ACCESS_AUDIENCE?: string;
   OWNER_SUBJECT?: string;
   OWNER_EMAIL?: string;
+  PUBLIC_ORIGIN?: string;
+  OWNER_ORIGIN?: string;
+  RENDER_PREVIEW?: string;
+  RENDER_EXTERNAL_URL?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
   SESSION_SECRET?: string;
   INQUIRY_ATTEMPT_SECRET?: string;
   PUBLIC_FALLBACK_EMAIL?: string;
   GMAIL_SMTP_USERNAME?: string;
   GMAIL_SMTP_APP_PASSWORD?: string;
   GMAIL_SMTP_TO?: string;
-  DISPOSITION_DB?: import("@cloudflare/workers-types").D1Database;
+  RESEND_API_KEY?: string;
+  INQUIRY_MAIL_FROM?: string;
+  INQUIRY_MAIL_TO?: string;
+  DISPOSITION_DB?: import('./lib/server/database').Database;
   INQUIRY_RETENTION_DAYS?: string;
   INQUIRY_RETENTION_POLICY_REF?: string;
   RECOVERY_MODE?: string;
-  RECOVERY_DB?: import("@cloudflare/workers-types").D1Database;
+  RECOVERY_DB?: import('./lib/server/database').Database;
   RECOVERY_TARGET_MARKER?: string;
-  MEDIA?: import("@cloudflare/workers-types").R2Bucket;
+  MEDIA?: import('./lib/server/media').MediaBucket;
   TERMS_REQUIRED?: string;
 }
 
 declare namespace App {
   interface Locals {
-    db?: import("@cloudflare/workers-types").D1Database;
+    db?: import('./lib/server/database').Database;
     localPreview: boolean;
     publicOrigin: string;
     ownerBase: string;
@@ -34,7 +43,9 @@ declare namespace App {
     attemptSecret?: string;
     fallbackEmail?: string;
     cfContext?: { waitUntil(promise: Promise<unknown>): void };
-    dispositionDb?: import("@cloudflare/workers-types").D1Database;
+    dispositionDb?: import('./lib/server/database').Database;
+    stagingPreview?: boolean;
+    hostedOwner?: boolean;
     retentionDays?: number;
     retentionPolicyRef?: string;
     recoveryMode?: boolean;

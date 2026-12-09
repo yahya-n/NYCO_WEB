@@ -16,9 +16,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const { status, inquiryId } = receipt;
   try {
-    locals.cfContext?.waitUntil(dispatchInquiryMail(env, inquiryId).catch(() => {
+    const send = () => dispatchInquiryMail(env, inquiryId).catch(() => {
       console.warn('NYCO could not process a queued inquiry notification.');
-    }));
+    });
+    if (locals.cfContext) locals.cfContext.waitUntil(send());
+    else if (env.RENDER_EXTERNAL_URL) void send();
   } catch {
     console.warn('NYCO could not schedule a queued inquiry notification.');
   }

@@ -86,7 +86,7 @@ export function legalBlockers(locals: StoreLocals, path: string, draft: Revision
 function publishedPolicySql(release: string, path: '/privacy/' | '/terms/') {
   const privacyChecks = path === '/privacy/' ? `AND json_type(p.data, '$.legal.processors') = 'array'
       AND json_array_length(p.data, '$.legal.processors') > 0
-      AND json_extract(p.data, '$.legal.retentionDays') = ? AND json_extract(p.data, '$.legal.retentionPolicyRef') = ?` : '';
+      AND CAST(json_extract(p.data, '$.legal.retentionDays') AS INTEGER) = ? AND json_extract(p.data, '$.legal.retentionPolicyRef') = ?` : '';
   return `EXISTS (SELECT 1 FROM release_routes AS pr JOIN content_items AS pi ON pi.id = pr.item_id
     JOIN content_revisions AS p ON p.id = pr.revision_id
     WHERE pr.generation = ${release}.generation AND pi.path = '${path}' AND pi.type = 'legal'

@@ -1,5 +1,15 @@
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
+import node from '@astrojs/node';
+import { fileURLToPath } from 'node:url';
+
+const render = process.env.NYCO_RUNTIME === 'render';
+const publicOrigin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'https://nyco.company';
+const allowedDomains = [publicOrigin, process.env.OWNER_ORIGIN].filter(Boolean).map(value => {
+  const url = new URL(value);
+  if (url.origin !== value.replace(/\/$/, '') || url.protocol !== 'https:') throw new Error('NYCO origins must be HTTPS origins');
+  return { hostname: url.hostname, protocol: 'https', port: '443' };
+});
 
 const excludeLocalSecrets = {
   name: 'nyco-exclude-local-secrets',
@@ -16,13 +26,19 @@ const excludeLocalSecrets = {
 };
 
 export default defineConfig({
-  site: 'https://nyco.company/',
+  site: render ? publicOrigin : 'https://nyco.company/',
   output: 'server',
-  adapter: cloudflare({ imageService: 'passthrough' }),
+  adapter: render ? node({ mode: 'standalone' }) : cloudflare({ imageService: 'passthrough' }),
+  image: render ? { service: { entrypoint: 'astro/assets/services/noop' } } : undefined,
   session: false,
   trailingSlash: 'ignore',
   devToolbar: { enabled: false },
   server: { host: '127.0.0.1', port: 4321 },
-  security: { checkOrigin: true },
-  vite: { plugins: [excludeLocalSecrets] },
+  security: { checkOrigin: true, ...(render ? { allowedDomains } : {}) },
+  vite: render ? {
+    resolve: { alias: {
+      'cloudflare:workers': fileURLToPath(new URL('./src/lib/server/render/env.ts', import.meta.url)),
+      'cloudflare:sockets': fileURLToPath(new URL('./src/lib/server/render/sockets.ts', import.meta.url)),
+    } },
+  } : { plugins: [excludeLocalSecrets] },
 });

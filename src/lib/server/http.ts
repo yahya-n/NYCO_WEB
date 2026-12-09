@@ -65,10 +65,7 @@ function checkUniqueKeys(source: string) {
   visit(0);
 }
 
-export async function readBody(request: Request, maximum = 16 * 1024) {
-  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    throw new RequestError(415, 'unsupported_media');
-  }
+export async function readBodyText(request: Request, maximum: number) {
   if (Number(request.headers.get('content-length')) > maximum) throw new RequestError(413, 'too_large');
   const reader = request.body?.getReader();
   if (!reader) throw new RequestError(400, 'invalid_request');
@@ -85,15 +82,27 @@ export async function readBody(request: Request, maximum = 16 * 1024) {
       bytes.set(value, used);
       used += value.length;
     }
-    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, used));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, used));
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw new RequestError(400, 'invalid_request');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function readBody(request: Request, maximum = 16 * 1024) {
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw new RequestError(415, 'unsupported_media');
+  }
+  const source = await readBodyText(request, maximum);
+  try {
     const result: unknown = JSON.parse(source);
     checkUniqueKeys(source);
     return object(result);
   } catch (error) {
     if (error instanceof RequestError) throw error;
     throw new RequestError(400, 'invalid_request');
-  } finally {
-    reader.releaseLock();
   }
 }
 

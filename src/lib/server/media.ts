@@ -7,6 +7,13 @@ const assetId = /^[a-f0-9-]{36}$/i;
 const variants = ['full', 'thumb'] as const;
 type Variant = typeof variants[number];
 
+export interface MediaBucket {
+  put(key: string, bytes: Uint8Array, options: {
+    httpMetadata: { contentType: string }; onlyIf: { etagDoesNotMatch: string };
+  }): Promise<unknown>;
+  get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
+}
+
 interface AssetRow {
   id: string; name: string; alt: string; caption: string; rightsRef: string; width: number; height: number;
   thumbnailWidth: number; thumbnailHeight: number; createdAt: string;

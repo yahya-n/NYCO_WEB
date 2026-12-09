@@ -17,29 +17,29 @@ const [items, test] = view ?? [[], null];
 const activeTestLimit = Boolean(test && Date.parse(test.createdAt) > Date.now() - 15 * 60_000);
 const filters = { attention: 'Needs attention', queued: 'Queued', failed: 'Failed', unknown: 'Unknown', accepted: 'Accepted', all: 'All' };
 const labels = {
-  queued: 'Queued', leased: 'Processing', retry_wait: 'Waiting to retry', provider_accepted: 'Accepted by Gmail',
+  queued: 'Queued', leased: 'Processing', retry_wait: 'Waiting to retry', provider_accepted: 'Accepted by provider',
   failed: 'Failed', unknown: 'Unknown', sending: 'Sending test',
 };
 const setupState = { configured: 'Configured', invalid: 'Configuration needs review', incomplete: 'Setup incomplete' };
 ---
 <OwnerLayout title="Email operations" active="Site settings">
-  <PageHead title="Email operations" description="Review Gmail setup, check notification attempts and record what you confirmed in the mailbox." />
+  <PageHead title="Email operations" description="Review email setup, check notification attempts and record mailbox receipts." />
   <SettingsNav current="email" />
   {view ? (
     <div class="mail-grid">
       <section class="owner-panel owner-panel-pad" aria-labelledby="smtp-heading">
-        <h2 id="smtp-heading">Gmail SMTP</h2>
+        <h2 id="smtp-heading">{setup.provider}</h2>
         <dl class="owner-kv">
           <div><dt>Setup</dt><dd>{setupState[setup.state]}</dd></div>
-          <div><dt>Account</dt><dd>{setup.usernamePresent ? 'Configured' : 'Missing'}</dd></div>
-          <div><dt>App password</dt><dd>{setup.credentialPresent ? 'Configured' : 'Missing'}</dd></div>
+          <div><dt>Sender</dt><dd>{setup.usernamePresent ? 'Configured' : 'Missing'}</dd></div>
+          <div><dt>{setup.provider === 'Resend' ? 'API key' : 'App password'}</dt><dd>{setup.credentialPresent ? 'Configured' : 'Missing'}</dd></div>
           <div><dt>Recipient</dt><dd>{setup.maskedRecipient ?? (setup.recipientPresent ? 'Needs verification' : 'Missing')}</dd></div>
         </dl>
         <p class="owner-muted">Change the public fallback address in <a href={locals.ownerBase + '/settings/contact/'}>Contact form settings</a>.</p>
       </section>
       <section class="owner-panel owner-panel-pad" aria-labelledby="test-heading">
         <h2 id="test-heading">Test the configured mailbox</h2>
-        <p class="owner-muted">Send a single test message to the configured recipient. Check the mailbox after Gmail accepts the test.</p>
+        <p class="owner-muted">Send one test message to the configured recipient and check the mailbox.</p>
         {test && <dl class="owner-kv" aria-label="Latest test">
           <div><dt>Latest test</dt><dd>{ownerDate(test.createdAt)}</dd></div>
           <div><dt>Result</dt><dd>{labels[test.state]}</dd></div>
@@ -51,7 +51,7 @@ const setupState = { configured: 'Configured', invalid: 'Configuration needs rev
         </div>}
         <dialog class="owner-confirm" aria-labelledby="test-dialog-title" data-test-dialog>
           <h2 id="test-dialog-title">Send a test email?</h2>
-          <p>The test will go to {setup.maskedRecipient ?? 'the configured Gmail recipient'}.</p>
+          <p>The test will go to {setup.maskedRecipient ?? 'the configured recipient'}.</p>
           <div class="owner-actions">
             <form method="dialog"><button class="owner-btn" type="submit">Cancel</button></form>
             <button class="owner-btn owner-primary" type="button" data-test-submit>Send one test</button>
@@ -61,7 +61,7 @@ const setupState = { configured: 'Configured', invalid: 'Configuration needs rev
       </section>
       <section class="owner-panel owner-panel-pad mail-notifications" aria-labelledby="notifications-heading" data-email-operations data-csrf={locals.csrfToken}>
         <h2 id="notifications-heading">Inquiry notifications</h2>
-        <p class="owner-muted">Gmail acceptance confirms handoff to the mail server. Inbox receipt can be recorded after you check the mailbox. Recording a review never sends a message.</p>
+        <p class="owner-muted">Record receipt after checking the mailbox.</p>
         <nav class="owner-filters" aria-label="Notification status">
           {notificationFilters.map(option => <a href={'?status=' + option} aria-current={option === filter ? 'page' : undefined}>{filters[option]}</a>)}
         </nav>
@@ -111,7 +111,7 @@ const setupState = { configured: 'Configured', invalid: 'Configuration needs rev
         const result = await mutation('/api/v1/admin/notifications/test', 'POST', { confirm: true });
         if (result.ok) {
           const state = result.data.state;
-          setStatus(output, state === 'provider_accepted' ? 'Gmail accepted the test. Check the configured mailbox.'
+          setStatus(output, state === 'provider_accepted' ? 'The email provider accepted the test. Check the mailbox.'
             : state === 'sending' ? 'A test is still being processed.'
             : result.data.reason ?? 'Review the latest test status before sending again.', state === 'failed' || state === 'unknown');
           open.disabled = true;

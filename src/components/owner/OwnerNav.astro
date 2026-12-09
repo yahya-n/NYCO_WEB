@@ -24,5 +24,7 @@ const links = [
   <a class="owner-external" href={publicUrl}>View site <span aria-hidden="true">↗</span></a>
   {Astro.locals.localPreview ? (
     <form method="post" action="/api/local-owner/sign-out"><button class="owner-external owner-signout" type="submit">Sign out</button></form>
+  ) : Astro.locals.hostedOwner ? (
+    <form method="post" action={base + '/sign-in/'}><button name="action" value="sign-out" class="owner-external owner-signout" type="submit">Sign out</button></form>
   ) : <a class="owner-external" href="/cdn-cgi/access/logout">Sign out</a>}
 </div>

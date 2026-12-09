@@ -65,7 +65,7 @@ function notificationState(outcome: Outcome, lease: Lease, now: number) {
 }
 
 export async function processNotificationBatch(
-  db: Database, provider: NotificationProvider, now = Date.now(), inquiryId: string | null = null,
+  db: Database, provider: NotificationProvider, now = Date.now(), inquiryId: string | null = null, inboxUrl = inbox,
 ) {
   const timestamp = new Date(now).toISOString();
   const oldest = new Date(now - sendWindow).toISOString();
@@ -98,7 +98,7 @@ export async function processNotificationBatch(
     const outcome = await sendBoundedNotification(provider, {
       idempotencyKey: `nyco-inquiry:${lease.inquiry_id}`,
       subject: 'New NYCO website inquiry',
-      body: `An inquiry is waiting in the NYCO owner inbox.\n\n${inbox}`,
+      body: `An inquiry is waiting in the NYCO owner inbox.\n\n${inboxUrl}`,
     });
     const state = notificationState(outcome, lease, now);
     const result = await db.prepare(`UPDATE notification_outbox SET state = ?, next_run_at = ?, provider_event_id = ?,

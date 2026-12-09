@@ -22,7 +22,7 @@ if (!inquiry && !unavailable) Astro.response.status = 404;
 const title = inquiry ? inquiry.serviceLabel + ' inquiry' : unavailable ? 'Inquiry' : 'Inquiry not found';
 const updated = Astro.url.searchParams.get('updated') === '1';
 const statusLabels = Object.fromEntries(inquiryStatuses);
-const smtpConfigured = inquiryMailConfigured(env);
+const mailConfigured = inquiryMailConfigured(env);
 const deadline = inquiry?.deleteDueAt;
 const due = Boolean(deadline && new Date(deadline).getTime() <= Date.now());
 const extensionUsed = (inquiry?.retentionExtensionDays ?? 0) > 0;
@@ -66,7 +66,7 @@ const canExtend = Boolean(policy && policy.maxExtensionDays > 0 && inquiry?.rete
         <section class="owner-panel owner-panel-pad" aria-labelledby="notification-title" data-pending-hide>
           <h2 id="notification-title">Email notification</h2>
           <p><span class="owner-badge" data-state={['failed', 'unknown'].includes(inquiry.notificationStatus) ? 'issue' : undefined}>{notificationLabels[inquiry.notificationStatus] ?? 'Status unavailable'}</span></p>
-          <p class="owner-muted">{smtpConfigured ? 'Gmail SMTP is configured. Your inbox keeps this inquiry regardless of email status.' : 'Gmail SMTP setup is pending. Inquiries are saved in this inbox.'}</p>
+          <p class="owner-muted">{mailConfigured ? 'Email notifications are configured. Your inbox keeps this inquiry regardless of email status.' : 'Inquiries are saved here while email notifications await setup.'}</p>
         </section>
         <section class="owner-panel owner-panel-pad" aria-labelledby="retention-title" data-pending-hide>
           <h2 id="retention-title">Retention</h2>

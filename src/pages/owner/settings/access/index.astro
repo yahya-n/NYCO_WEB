@@ -30,6 +30,7 @@ const activity = await listOwnerActivity(locals, selected).catch(() => null);
         <h3>Sign-in</h3>
         <p class="owner-muted">{locals.localPreview
           ? 'This session uses the local preview sign-in on this device.'
+          : locals.hostedOwner ? 'Supabase Auth verifies your owner password and authenticator code.'
           : 'Cloudflare Access manages sign-in, multi-factor authentication and account recovery.'}</p>
         <dl class="owner-kv">
           <div><dt>Access level</dt><dd>Owner only</dd></div>
