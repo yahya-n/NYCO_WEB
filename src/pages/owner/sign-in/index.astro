@@ -22,7 +22,7 @@ if (login?.redirect) return Astro.redirect(login.redirect, 303);
         {login.error && <p role="alert">{login.error}</p>}
         {login.setupKey && (
           <div>
-            <p>Scan the QR code or enter the setup key in your authenticator app.</p>
+            <p>{login.qr ? 'Scan the QR code or enter the setup key in your authenticator app.' : 'Enter this setup key in your authenticator app if you still need to add NYCO CMS.'}</p>
             {login.qr && <img src={login.qr} width="180" height="180" alt="Authenticator setup QR code" />}
             <p><strong>Setup key</strong> <code>{login.setupKey}</code></p>
           </div>

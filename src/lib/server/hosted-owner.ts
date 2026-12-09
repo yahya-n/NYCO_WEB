@@ -8,6 +8,7 @@ const pendingCookie = '__Host-nyco-owner-pending';
 const cookieOptions = { path: '/', httpOnly: true, sameSite: 'strict', secure: true } as const;
 const sessionMinutes = 20;
 const setupMinutes = 5;
+const authenticatorName = 'NYCO CMS';
 
 function settings(config: NycoBindings) {
   const { OWNER_EMAIL, OWNER_SUBJECT, SESSION_SECRET, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = config;
@@ -74,11 +75,14 @@ export async function hostedSignIn(context: APIContext, config: NycoBindings): P
   const { client, email } = configured;
   const { request, cookies, locals } = context;
   const signIn = `${locals.ownerBase}/sign-in/`;
-  const pending = () => readSession(configured, pendingCookie, cookies.get(pendingCookie)?.value ?? '');
+  const session = await readSession(configured, pendingCookie, cookies.get(pendingCookie)?.value ?? '');
+  const pendingSetup = {
+    stage: 'code' as const,
+    setupKey: typeof session?.setupKey === 'string' ? session.setupKey : undefined,
+  };
 
   if (request.method !== 'POST') {
-    const session = await pending();
-    return session ? { stage: 'code', setupKey: typeof session.setupKey === 'string' ? session.setupKey : undefined } : { stage: 'password' };
+    return session ? pendingSetup : { stage: 'password' };
   }
 
   try {
@@ -90,8 +94,8 @@ export async function hostedSignIn(context: APIContext, config: NycoBindings): P
     const action = body.get('action');
     if (action === 'sign-out' || action === 'restart') {
       if (action === 'sign-out') {
-        const session = await readSession(configured, hostedOwnerCookie, cookies.get(hostedOwnerCookie)?.value ?? '');
-        if (typeof session?.access === 'string') await client.auth.admin.signOut(session.access, 'local').catch(() => {});
+        const ownerSession = await readSession(configured, hostedOwnerCookie, cookies.get(hostedOwnerCookie)?.value ?? '');
+        if (typeof ownerSession?.access === 'string') await client.auth.admin.signOut(ownerSession.access, 'local').catch(() => {});
         cookies.delete(hostedOwnerCookie, cookieOptions);
       }
       cookies.delete(pendingCookie, cookieOptions);
@@ -99,6 +103,7 @@ export async function hostedSignIn(context: APIContext, config: NycoBindings): P
     }
 
     if (action === 'password' && !locals.isOwner) {
+      if (session) return pendingSetup;
       const password = body.get('password');
       if (!password || password.length > 1024) return { stage: 'password', error: 'Enter your owner password.' };
       cookies.delete(pendingCookie, cookieOptions);
@@ -111,23 +116,27 @@ export async function hostedSignIn(context: APIContext, config: NycoBindings): P
       let factorId = factors.find(factor => factor.factor_type === 'totp' && factor.status === 'verified')?.id;
       let setup: { qr?: string; setupKey?: string } = {};
       if (!factorId) {
-        const { data: factor, error: enrollError } = await client.auth.mfa.enroll({ factorType: 'totp' });
+        const cutoff = Date.now() - setupMinutes * 60_000;
+        const expired = factors.find(factor => factor.factor_type === 'totp' && factor.status === 'unverified'
+          && /^NYCO CMS [a-f0-9]{8}$/.test(factor.friendly_name ?? '') && Date.parse(factor.created_at) < cutoff);
+        if (expired) await client.auth.mfa.unenroll({ factorId: expired.id });
+        // Each setup can proceed independently if another browser lost its pending session.
+        const { data: factor, error: enrollError } = await client.auth.mfa.enroll({
+          factorType: 'totp', issuer: authenticatorName,
+          friendlyName: `${authenticatorName} ${crypto.randomUUID().slice(0, 8)}`,
+        });
         if (enrollError || !factor) return { stage: 'password', error: 'Authenticator setup is unavailable.' };
         factorId = factor.id;
-        const qr = factor.totp.qr_code;
-        setup = { qr: qr.startsWith('data:image/svg+xml') ? qr : `data:image/svg+xml,${encodeURIComponent(qr)}`, setupKey: factor.totp.secret };
+        const svg = factor.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, '');
+        setup = { qr: `data:image/svg+xml,${encodeURIComponent(svg)}`, setupKey: factor.totp.secret };
       }
       await sessionCookie(cookies, configured, pendingCookie, { access, refresh, factorId, setupKey: setup.setupKey }, setupMinutes);
       return { stage: 'code', ...setup };
     }
 
-    const session = await pending();
     if (action === 'code' && typeof session?.access === 'string' && typeof session.refresh === 'string' && typeof session.factorId === 'string') {
       const code = body.get('code') ?? '';
-      const setup = {
-        setupKey: typeof session.setupKey === 'string' ? session.setupKey : undefined,
-      };
-      const failed: SignIn = { stage: 'code', ...setup, error: 'Enter a current code from your authenticator.' };
+      const failed: SignIn = { ...pendingSetup, error: 'Enter a current code from your authenticator.' };
       if (!/^\d{6}$/.test(code)) return failed;
       const { data, error } = await client.auth.setSession({ access_token: session.access, refresh_token: session.refresh });
       if (error || !matchesOwner(configured, data.user)) return failed;
