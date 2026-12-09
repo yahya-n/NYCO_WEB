@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const render = process.env.NYCO_RUNTIME === 'render';
 const publicOrigin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'https://nyco.company';
-const allowedDomains = [publicOrigin, process.env.OWNER_ORIGIN].filter(Boolean).map(value => {
+const origins = new Set([publicOrigin, process.env.OWNER_ORIGIN, process.env.RENDER_EXTERNAL_URL].filter(Boolean));
+const allowedDomains = [...origins].map(value => {
   const url = new URL(value);
   if (url.origin !== value.replace(/\/$/, '') || url.protocol !== 'https:') throw new Error('NYCO origins must be HTTPS origins');
   return { hostname: url.hostname, protocol: 'https', port: '443' };

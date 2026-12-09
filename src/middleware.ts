@@ -58,17 +58,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const path = url.pathname;
   const config = env as NycoBindings;
   const local = import.meta.env.DEV && localOrigin.test(url.origin);
-  const publicOrigin = (config.PUBLIC_ORIGIN ?? config.RENDER_EXTERNAL_URL ?? `https://${publicHost}`).replace(/\/$/, '');
+  const renderOrigin = config.RENDER_EXTERNAL_URL?.replace(/\/$/, '');
+  const publicOrigin = (config.PUBLIC_ORIGIN || renderOrigin || `https://${publicHost}`).replace(/\/$/, '');
   const ownerOrigin = (config.OWNER_ORIGIN ?? `https://${ownerHost}`).replace(/\/$/, '');
-  const publicSite = url.origin === publicOrigin;
-  const ownerSite = url.origin === ownerOrigin && ownerOrigin !== publicOrigin;
-  const stagingPreview = config.RENDER_PREVIEW === 'true' && publicOrigin === config.RENDER_EXTERNAL_URL
-    && /^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(publicOrigin);
-  const hostedOwner = Boolean(config.RENDER_EXTERNAL_URL);
+  const stagingPreview = config.RENDER_PREVIEW === 'true' && /^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(renderOrigin ?? '');
+  const renderPreviewSite = stagingPreview && url.origin === renderOrigin;
+  const publicSite = url.origin === publicOrigin || renderPreviewSite;
+  const ownerSite = url.origin === ownerOrigin && !publicSite;
+  const hostedOwner = Boolean(renderOrigin);
   const ownerPath = path === '/owner' || path.startsWith('/owner/');
   const localEntry = /^\/api\/local-owner\/(?:session|sign-out)\/?$/.test(path);
   const adminApi = path === '/api/v1/admin' || path.startsWith('/api/v1/admin/');
-  const previewOwner = Boolean(stagingPreview && publicSite && (ownerPath || adminApi));
+  const previewOwner = renderPreviewSite && (ownerPath || adminApi);
   const ownerRequest = ownerSite || previewOwner || (local && (ownerPath || adminApi || localEntry));
   const signInPath = ownerSite ? '/sign-in/' : '/owner/sign-in/';
   const signIn = path === signInPath || path === signInPath.slice(0, -1);

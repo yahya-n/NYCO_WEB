@@ -53,6 +53,8 @@ Run `node scripts/render-schema.mjs` against a fresh pair of private schemas in 
 
 For the Render preview, seed with `node scripts/render-preview.mjs` and set `SITE_RELEASE_ENABLED=true` and `RENDER_PREVIEW=true`. The preview hostname serves starter pages with `noindex` and keeps inquiry capture closed. The owner workspace is at `/owner/` after the exact Supabase user ID and email are set as `OWNER_SUBJECT` and `OWNER_EMAIL`. Also set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and a random `SESSION_SECRET`. The owner signs in with a password and verifies a code from an authenticator app.
 
+Set `PUBLIC_ORIGIN` to a verified custom HTTPS domain to serve the public preview there. The CMS preview path remains on the Render hostname.
+
 Store the authenticated Cloudinary connection URL in the `CLOUDINARY_URL` secret. The app uploads both WebP variants as authenticated assets and serves them through its existing media permission checks. For email on Render Free, configure `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while the service is awake.
 
 For a live release, set `PUBLIC_ORIGIN` and `OWNER_ORIGIN` to the verified HTTPS domains and remove `RENDER_PREVIEW`. Publish approved site revisions and configure the privacy policy, fallback address and retention settings before opening the form. Review the release and recovery steps in the [deployment runbook](docs/10-DEPLOYMENT-AND-TESTING-RUNBOOK.md).
