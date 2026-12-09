@@ -78,6 +78,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const recoveryApi = /^\/api\/v1\/admin\/recovery\/reconcile\/?$/.test(path);
 
   if (!local && !publicSite && !ownerSite) return reply('Page not found', 404);
+  if (renderOrigin && stagingPreview && publicSite && !renderPreviewSite
+    && /^\/owner(?:\/sign-in)?\/?$/.test(path) && (request.method === 'GET' || request.method === 'HEAD')) {
+    return new Response(null, {
+      status: 302,
+      headers: { Location: `${renderOrigin}/owner/`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    });
+  }
   if ((!local && localEntry) || (!local && !previewOwner && ownerPath) || (publicSite && !previewOwner && adminApi)
     || (ownerSite && path.startsWith('/api/') && !adminApi)) return reply('Page not found', 404);
   const fallback = local ? 'hello@nyco.example' : config.PUBLIC_FALLBACK_EMAIL;
