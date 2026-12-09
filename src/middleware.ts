@@ -96,6 +96,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   locals.localPreview = local;
   locals.stagingPreview = stagingPreview;
+  // Only the custom public origin can collect inquiries while the Render preview is enabled.
+  locals.inquiryCaptureBlocked = stagingPreview && (publicOrigin === renderOrigin || (renderPreviewSite && !ownerRequest));
   locals.hostedOwner = hostedOwner;
   locals.publicOrigin = local ? url.origin : publicOrigin;
   locals.ownerBase = local || previewOwner ? '/owner' : '';

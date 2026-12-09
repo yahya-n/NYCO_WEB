@@ -317,7 +317,9 @@ async function buildReview(locals: StoreLocals, input: ReleaseInput) {
 
   const visibleRoutes = new Map<string, string>();
   const redirects = new Map<string, string>();
-  const publishedItems = candidate.filter(item => eligible(item) && item.type !== 'form_settings' && item.path !== brandPath
+  const visible = (item: Candidate) => eligible(item) || (locals.stagingPreview && !proposedIds.has(item.item_id)
+    && !item.revoked && item.eligibility === 'synthetic');
+  const publishedItems = candidate.filter(item => visible(item) && item.type !== 'form_settings' && item.path !== brandPath
     && (synthetic || item.type !== 'legal' || legalBlockers(locals, item.path, item.draft, true).length === 0));
   for (const item of publishedItems) {
     const path = canonical(item);
@@ -364,6 +366,7 @@ async function buildReview(locals: StoreLocals, input: ReleaseInput) {
     blockers.push('Confirm the email fallback before turning off the form.');
   }
   if (form?.draft.config?.enabled && eligible(form) && (incomingForm || !emergencyClosed || input.reopen)) {
+    if (locals.inquiryCaptureBlocked) blockers.push('Configure the custom public website address before enabling submissions.');
     if (!locals.attemptSecret) blockers.push('Configure the inquiry signing secret before enabling submissions.');
     if (!await canCaptureWithRetention(locals)) {
       blockers.push('Configure inquiry retention and its independent deletion journal before enabling submissions.');
@@ -442,7 +445,7 @@ export async function publishRelease(locals: StoreLocals, key: string, body: Rec
           ) GROUP BY destination HAVING COUNT(*) > 1
         )`)
       .bind(next, checksum, effectiveAt, key, generation, reviewed.captureVersion,
-        JSON.stringify(reviewed.guardedIds), JSON.stringify(reviewed.selectedMediaIds), revisionIds, Number(Boolean(locals.localPreview))),
+        JSON.stringify(reviewed.guardedIds), JSON.stringify(reviewed.selectedMediaIds), revisionIds, Number(Boolean(locals.localPreview || locals.stagingPreview))),
     db.prepare(`INSERT INTO release_routes
       SELECT ?, item_id, revision_id FROM release_routes
       WHERE generation = ? AND EXISTS (SELECT 1 FROM release_sets WHERE operation_id = ?)

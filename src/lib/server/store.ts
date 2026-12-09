@@ -138,7 +138,8 @@ function projectPublic(input: RevisionInput, type: ContentType, sourcePath: stri
     } } : {}),
     ...(composition ? { composition } : {}), ...(seo ? { seo } : {}), ...(brand ? { brand } : {}),
     ...(project ? { project: {
-      ...project, evidenceRef: '', permissionRef: '', clientName: project.showClient ? project.clientName : '',
+      ...project, evidenceRef: '', permissionRef: '', showClient: project.kind === 'client' && project.showClient,
+      clientName: project.kind === 'client' && project.showClient ? project.clientName : '',
       results: project.showResults ? project.results : '', coverId: project.showMedia ? project.coverId : '',
       galleryIds: project.showMedia ? project.galleryIds : [],
     } } : {}),
@@ -223,11 +224,13 @@ export async function getPublicForm(locals: StoreLocals): Promise<PublicForm> {
   const config = row ? (JSON.parse(row.data) as RevisionInput).config ?? defaultForm : defaultForm;
   const { serviceCodes, ...copy } = config;
   const services = serviceCodes.flatMap(code => serviceCatalog.filter(item => item.code === code));
-  const fallback = copy.fallbackEmail || locals.fallbackEmail;
-  const formOpen = Boolean(!locals.stagingPreview && row && row.emergency_closed === 0 && row.legal_ready && config.enabled && locals.attemptSecret);
+  const address = copy.fallbackEmail || locals.fallbackEmail;
+  const fallbackEmail = address && validPublicEmail(address) ? address : undefined;
+  const formOpen = Boolean(!locals.inquiryCaptureBlocked && row && row.emergency_closed === 0 && row.legal_ready
+    && config.enabled && locals.attemptSecret && (fallbackEmail || locals.localPreview));
   return {
     ...copy,
-    fallbackEmail: fallback && validPublicEmail(fallback) ? fallback : undefined,
+    fallbackEmail,
     configRevision: row?.id ?? 'unconfigured',
     releaseGeneration: row?.generation ?? null,
     enabled: formOpen && await canCaptureWithRetention(locals),

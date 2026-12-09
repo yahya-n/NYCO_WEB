@@ -132,6 +132,13 @@ body.owner {
 .owner-table .owner-subline { display: block; margin-top: 4px; color: var(--owner-muted); font-weight: 400; font-size: .875rem; }
 .owner-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .owner-columns-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1.2fr); }
+.owner-project-create { grid-template-columns: minmax(0, 48rem); }
+.contact-activation { margin-block: 0 24px; }
+.owner-checklist { display: grid; gap: 18px; padding-inline-start: 24px; }
+.owner-checklist li > * + * { margin-block-start: 6px; }
+.owner-checklist h3 { font-size: 1.05rem; }
+#project-editor summary { cursor: pointer; font-weight: 600; }
+#project-editor .owner-fields-grid { align-items: start; }
 .owner-columns-inbox { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .owner-sidebar > * + * { margin-top: 16px; }
 .owner-outline { margin: 10px 0 0; padding-left: 1.35em; }

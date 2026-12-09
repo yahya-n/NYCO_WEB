@@ -42,7 +42,7 @@ const previewSections = [
         <p class="ed-lead">{page.body || 'Review draft for the NYCO website. The production policy requires owner approval before launch.'}</p>
       </header>
       <ReadingPane sections={page.sections.length ? page.sections : previewSections} policy>
-        {legal?.retentionDays && <p>Ordinary inquiry retention is {legal.retentionDays} days from submission.</p>}
+        {legal?.retentionDays && <p>Inquiries are due for deletion review {legal.retentionDays} days after submission.</p>}
         {legal?.processors?.length ? (
           <section aria-labelledby="privacy-processors">
             <h2 id="privacy-processors">Service providers</h2>

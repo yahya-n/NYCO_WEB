@@ -107,6 +107,7 @@ function normalize(fields: unknown) {
 }
 
 export async function submitInquiry(locals: StoreLocals, body: Record<string, unknown>, token: string) {
+  if (locals.inquiryCaptureBlocked) throw new RequestError(409, 'form_closed');
   expectKeys(body, ['configRevision', 'inquiry']);
   if (typeof body.configRevision !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.configRevision)) {
     throw new RequestError(400, 'invalid_request');

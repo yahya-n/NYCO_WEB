@@ -311,6 +311,9 @@ test('approved policy and independent journal gate a production retention config
       revisionIds: review.revisionIds, checksum: review.checksum, generation: review.generation,
     });
     assert.equal((await getPublicForm(productionVisitor)).enabled, true);
+    assert.equal((await getPublicForm({ ...productionVisitor, stagingPreview: true, inquiryCaptureBlocked: false })).enabled, true);
+    assert.equal((await getPublicForm({ ...productionVisitor, stagingPreview: true, inquiryCaptureBlocked: true })).enabled, false);
+    await assert.rejects(() => capture.submitInquiry({ ...productionVisitor, inquiryCaptureBlocked: true }, {}, ''), hasCode('form_closed'));
     assert.equal((await getPublicForm({ ...productionVisitor, retentionDays: 91 })).enabled, false);
     assert.equal((await getPublicForm({ ...productionVisitor, requirePublishedTerms: true })).enabled, false);
     assert.equal((await getPublicPage(productionVisitor, '/privacy/')).legal.retentionPolicyRef, undefined);
@@ -370,7 +373,7 @@ test('a project needs separate approval and retains its prior released addresses
   const productionVisitor = { ...visitor, localPreview: false };
   const project = { slug: 'launch-demo', kind: 'demo', service: 'websites', clientName: 'PRIVATE-CLIENT', challenge: 'Outline a test challenge.',
     solution: 'Deliver a synthetic workflow.', role: 'Design the demonstration.', results: 'PRIVATE-RESULTS', evidenceRef: 'PRIVATE-REF',
-    permissionRef: 'PRIVATE-PERMISSION', showClient: false, showMedia: false, showResults: false, coverId: '', galleryIds: [],
+    permissionRef: 'PRIVATE-PERMISSION', showClient: true, showMedia: false, showResults: false, coverId: '', galleryIds: [],
     liveUrl: '', relatedServices: [], featured: false, sortOrder: 10 };
   const input = { title: 'Synthetic work', description: 'A demonstration project.', body: '', sections: [], project };
   const initial = await editing.createProject(productionOwner, crypto.randomUUID(), { type: 'project', slug: project.slug, ...input });
@@ -385,6 +388,7 @@ test('a project needs separate approval and retains its prior released addresses
     });
   }
   assert.equal(await getPublicPage(productionVisitor, '/work/launch-demo/'), null);
+  assert.equal((await getContent(productionOwner, initial.id)).draft.project.showClient, false);
   await approveAndActivate(initial);
   const projected = await getPublicPage(productionVisitor, '/work/launch-demo/');
   assert.doesNotMatch(JSON.stringify(projected), /PRIVATE-/);
@@ -395,6 +399,11 @@ test('a project needs separate approval and retains its prior released addresses
   assert.equal((await getPublicPage(productionVisitor, '/work/third-demo/')).sourcePath, '/work/launch-demo/');
   assert.equal(await getFormerProjectRoute(productionVisitor, '/work/launch-demo/'), '/work/third-demo/');
   assert.equal(await getFormerProjectRoute(productionVisitor, '/work/second-demo/'), '/work/third-demo/');
+  const internal = await editing.createProject(productionOwner, crypto.randomUUID(), { ...input, type: 'project', slug: 'internal-test',
+    project: { ...project, slug: 'internal-test', kind: 'internal', clientName: '', permissionRef: '' } });
+  const internalDraft = (await getContent(productionOwner, internal.id)).draft.project;
+  assert.equal(internalDraft.clientName, '');
+  assert.equal(internalDraft.showClient, false);
   const competing = await editing.createProject(productionOwner, crypto.randomUUID(), { type: 'project', slug: 'third-demo', ...input,
     project: { ...project, slug: 'third-demo' } });
   await editing.approveRevision(productionOwner, competing.revisionId, competing.version, crypto.randomUUID(), {

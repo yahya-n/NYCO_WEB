@@ -21,7 +21,7 @@ const imagePath = (id: string) => '/api/v1/admin/media/' + encodeURIComponent(id
 ---
 <OwnerLayout title="Media library" active="Media">
   <PageHead title="Media library" description="Browse approved images and review where they are used on the website.">
-    {canUpload && <a slot="actions" class="owner-btn owner-primary" href="#upload-media" data-show-upload>Upload image</a>}
+    {canUpload && <button slot="actions" type="button" class="owner-btn owner-primary" aria-controls="upload-media" data-show-upload>Upload image</button>}
   </PageHead>
   {assets === null ? <LoadError /> : (
     <div class="media-workspace" data-media-workspace data-csrf={locals.csrfToken} data-path={mediaPath}>
@@ -75,7 +75,7 @@ const imagePath = (id: string) => '/api/v1/admin/media/' + encodeURIComponent(id
             <ul class="media-usage">{uses.map(use => <li><span>{use.path}</span> <span class="owner-badge">{use.use}</span></li>)}</ul>
           ) : <p class="owner-muted">No draft or published page references this image.</p>}
           <div class="owner-actions media-inspector-actions">
-            {canUpload && <a class="owner-btn" href="#upload-media" data-show-upload>Upload a replacement</a>}
+            {canUpload && <button type="button" class="owner-btn" aria-controls="upload-media" data-show-upload>Upload a replacement</button>}
             {uses?.length === 0 && <button class="owner-btn owner-danger" type="button" data-archive-open>Archive image</button>}
           </div>
           {uses?.length === 0 && <dialog class="owner-confirm" aria-labelledby="archive-heading" data-archive-dialog data-asset={selected.id}>
@@ -175,8 +175,17 @@ const imagePath = (id: string) => '/api/v1/admin/media/' + encodeURIComponent(id
     const path = page.dataset.path ?? location.pathname;
     const details = page.querySelector<HTMLDetailsElement>('[data-upload]');
     const form = details?.querySelector<HTMLFormElement>('[data-upload-form]');
-    for (const link of page.querySelectorAll('[data-show-upload]')) link.addEventListener('click', () => { if (details) details.open = true; });
-    document.querySelector('.owner-page-head [data-show-upload]')?.addEventListener('click', () => { if (details) details.open = true; });
+    if (details) {
+      if (location.hash === '#upload-media') details.open = true;
+      const triggers = document.querySelectorAll('[data-show-upload]');
+      const sync = () => triggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(details.open)));
+      details.addEventListener('toggle', sync);
+      for (const trigger of triggers) trigger.addEventListener('click', () => {
+        details.open = true;
+        details.querySelector<HTMLInputElement>('input[type="file"]')?.focus();
+      });
+      sync();
+    }
     if (form) {
       const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       const fieldset = form.querySelector<HTMLFieldSetElement>('[data-upload-fields]')!;

@@ -14,50 +14,61 @@ const assets = await listMedia(Astro.locals).catch(() => []);
 const inherited = draft ? { body: draft.body, sections: draft.sections, seo: draft.seo, composition: draft.composition } : { body: '', sections: [] };
 ---
 
-<div class="owner-columns owner-columns-editor">
+<div class:list={['owner-columns', { 'owner-project-create': !record }]}>
   <form class="owner-form" id="project-editor" method="post" data-id={record?.id} data-version={record?.version}
     data-csrf={Astro.locals.csrfToken} data-base={base} data-inherited={JSON.stringify(inherited)}>
     <section class="owner-panel owner-panel-pad" aria-labelledby="project-basics">
       <h2 id="project-basics">Project details</h2>
-      <div class="owner-field"><label for="project-title">Project name</label><input id="project-title" name="title" value={draft?.title} maxlength="150" required /></div>
-      <div class="owner-field"><label for="project-slug">URL slug</label><input id="project-slug" name="slug" value={currentSlug} maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required /><p class="owner-muted">The public page will use /work/ followed by this slug.</p></div>
-      <div class="owner-field"><label for="project-summary">Summary</label><textarea id="project-summary" name="description" maxlength="320" rows="3">{draft?.description}</textarea></div>
-      <div class="owner-field"><label for="project-kind">Classification</label><select id="project-kind" name="kind">
-        <option value="demo" selected={!project || project.kind === 'demo'}>Demonstration</option>
-        <option value="client" selected={project?.kind === 'client'}>Client project</option>
-        <option value="internal" selected={project?.kind === 'internal'}>Internal project</option>
-      </select></div>
-      <div class="owner-field"><label for="project-service">Primary service</label><select id="project-service" name="service">
-        {choices.map(choice => <option value={choice.code} selected={project?.service === choice.code}>{choice.label}</option>)}
-      </select></div>
-      <fieldset class="owner-field"><legend>Related services</legend>
-        {choices.map(choice => <label class="owner-check"><input type="checkbox" name="relatedServices" value={choice.code} checked={project?.relatedServices.includes(choice.code)} />{choice.label}</label>)}
+      <div class="owner-fields-grid">
+        <label class="owner-field">Project name<input name="title" value={draft?.title} maxlength="150" required /></label>
+        <label class="owner-field">Project type<select name="kind">
+          <option value="demo" selected={!project || project.kind === 'demo'}>Demonstration</option>
+          <option value="internal" selected={project?.kind === 'internal'}>Internal project</option>
+          <option value="client" selected={project?.kind === 'client'}>Client project</option>
+        </select></label>
+        <label class="owner-field">URL slug<input name="slug" value={currentSlug} maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-describedby="project-slug-help" required />
+          <small id="project-slug-help">Use lowercase letters, numbers and hyphens after /work/.</small>
+        </label>
+        <label class="owner-field">Primary service<select name="service">
+          {choices.map(choice => <option value={choice.code} selected={project?.service === choice.code}>{choice.label}</option>)}
+        </select></label>
+      </div>
+      <label class="owner-field">Summary<textarea name="description" maxlength="320" rows="3">{draft?.description}</textarea></label>
+      <fieldset class="owner-field-panel" data-client-fields hidden={project?.kind !== 'client'} disabled={project?.kind !== 'client'}>
+        <legend>Client attribution</legend>
+        <div class="owner-fields-grid">
+          <label class="owner-field">Client display name<input name="clientName" value={project?.clientName} maxlength="120" /></label>
+          <label class="owner-field">Client permission reference<input name="permissionRef" value={project?.permissionRef} maxlength="96" pattern={String.raw`[A-Za-z0-9:_\-]*`} /></label>
+        </div>
+        <label class="owner-check"><input type="checkbox" name="showClient" checked={project?.showClient} />Show the client name with permission</label>
+        <p class="owner-muted">Use a permission reference before publishing the client name, images, results or live link.</p>
       </fieldset>
-      <div class="owner-field"><label for="project-order">Display order</label><input id="project-order" name="sortOrder" type="number" min="0" max="999" value={project?.sortOrder ?? 0} required /></div>
-      <label class="owner-check"><input type="checkbox" name="featured" checked={project?.featured} />Feature this project</label>
     </section>
 
     <section class="owner-panel owner-panel-pad" aria-labelledby="project-story">
       <h2 id="project-story">Project story</h2>
-      {([
-        ['challenge', 'Challenge', 3000], ['solution', 'Solution', 3000], ['role', 'NYCO’s role', 1500], ['results', 'Verified results', 2500],
-      ] as const).map(([key, label, limit]) => <div class="owner-field"><label for={`project-${key}`}>{label}</label><textarea id={`project-${key}`} name={key} maxlength={limit} rows="4">{project?.[key]}</textarea></div>)}
-      <div class="owner-field"><label for="project-live">Live website link</label><input id="project-live" name="liveUrl" type="url" placeholder="https://" value={project?.liveUrl} /></div>
+      <div class="owner-fields-grid">
+        <label class="owner-field">Challenge<textarea name="challenge" maxlength="3000" rows="4">{project?.challenge}</textarea></label>
+        <label class="owner-field">Solution<textarea name="solution" maxlength="3000" rows="4">{project?.solution}</textarea></label>
+      </div>
+      <label class="owner-field">NYCO’s role<textarea name="role" maxlength="1500" rows="3">{project?.role}</textarea></label>
+      <p class="owner-muted">Complete the summary, challenge, solution and role before requesting publication approval.</p>
     </section>
 
-    <section class="owner-panel owner-panel-pad" aria-labelledby="project-permission">
-      <h2 id="project-permission">Permissions and evidence</h2>
-      <div class="owner-field"><label for="project-client">Client display name</label><input id="project-client" name="clientName" value={project?.clientName} maxlength="120" /></div>
-      <div class="owner-field"><label for="project-rights">Client permission reference</label><input id="project-rights" name="permissionRef" value={project?.permissionRef} maxlength="96" pattern="[a-zA-Z0-9_:\-]*" /><p class="owner-muted">Use the reference from your permission record.</p></div>
-      <div class="owner-field"><label for="project-evidence">Results evidence reference</label><input id="project-evidence" name="evidenceRef" value={project?.evidenceRef} maxlength="96" pattern="[a-zA-Z0-9_:\-]*" /></div>
-      <label class="owner-check"><input type="checkbox" name="showClient" checked={project?.showClient} />Show permitted client identity</label>
-      <label class="owner-check"><input type="checkbox" name="showMedia" checked={project?.showMedia} />Show permitted project images</label>
-      <label class="owner-check"><input type="checkbox" name="showResults" checked={project?.showResults} />Show verified results</label>
-    </section>
+    <details class="owner-panel owner-panel-pad" open={Boolean(project?.liveUrl || project?.results)}>
+      <summary>Live link and results</summary>
+      <label class="owner-field">Live website link<input name="liveUrl" type="url" placeholder="https://" value={project?.liveUrl} /></label>
+      <label class="owner-field">Results notes<textarea name="results" maxlength="2500" rows="3">{project?.results}</textarea></label>
+      <fieldset class="owner-field-panel" data-results-fields hidden={!project || project.kind === 'demo'} disabled={!project || project.kind === 'demo'}>
+        <legend>Public results</legend>
+        <label class="owner-field">Evidence reference<input name="evidenceRef" value={project?.evidenceRef} maxlength="96" pattern={String.raw`[A-Za-z0-9:_\-]*`} /></label>
+        <label class="owner-check"><input type="checkbox" name="showResults" checked={project?.showResults} />Show verified results</label>
+      </fieldset>
+    </details>
 
-    <section class="owner-panel owner-panel-pad" aria-labelledby="project-images">
-      <h2 id="project-images">Project images</h2>
-      <p><a href={base + '/media/'}>Manage approved images</a></p>
+    <details class="owner-panel owner-panel-pad" open={Boolean(project?.coverId || project?.galleryIds.length)}>
+      <summary>Project images</summary>
+      <p><a href={base + '/media/#upload-media'}>Upload images in the Media library</a></p>
       <div class="owner-field"><label for="project-cover">Cover image</label><select id="project-cover" name="coverId">
         <option value="">No cover image</option>
         {assets.map(asset => <option value={asset.id} selected={project?.coverId === asset.id}>{asset.name}</option>)}
@@ -65,7 +76,17 @@ const inherited = draft ? { body: draft.body, sections: draft.sections, seo: dra
       {assets.length > 0 && <fieldset class="owner-field"><legend>Screenshot gallery</legend>
         {assets.map(asset => <label class="owner-check"><input type="checkbox" name="galleryIds" value={asset.id} checked={project?.galleryIds.includes(asset.id)} />{asset.name}</label>)}
       </fieldset>}
-    </section>
+      <label class="owner-check"><input type="checkbox" name="showMedia" checked={project?.showMedia} />Show selected images on the project page</label>
+    </details>
+
+    <details class="owner-panel owner-panel-pad">
+      <summary>Display settings</summary>
+      <fieldset class="owner-field"><legend>Related services</legend>
+        {choices.map(choice => <label class="owner-check"><input type="checkbox" name="relatedServices" value={choice.code} checked={project?.relatedServices.includes(choice.code)} />{choice.label}</label>)}
+      </fieldset>
+      <label class="owner-field">Display order<input name="sortOrder" type="number" min="0" max="999" value={project?.sortOrder ?? 0} required /></label>
+      <label class="owner-check"><input type="checkbox" name="featured" checked={project?.featured} />Feature this project</label>
+    </details>
     <div class="owner-form-footer">
       <button type="submit" class="owner-btn owner-primary">Save draft</button>
       <p data-status class="owner-form-status" role="status">{Astro.url.searchParams.get('saved') === '1' ? 'Draft saved.' : ''}</p>
@@ -74,6 +95,7 @@ const inherited = draft ? { body: draft.body, sections: draft.sections, seo: dra
   {record && draft && <aside class="owner-sidebar" aria-label="Project publication">
     <section class="owner-panel owner-panel-pad">
       <h2>Review project</h2>
+      <p class="owner-muted">Check the story and public link in preview. Confirm permission for any client details, image rights, and the evidence for results you choose to show.</p>
       <a class="owner-list-link" href={base + '/preview/' + draft.id + '/'}>Preview website page <span aria-hidden="true">↗</span></a>
       <a class="owner-list-link" href={base + '/publish/?revision=' + draft.id}>Review for publication <span aria-hidden="true">→</span></a>
       <a class="owner-list-link" href={base + '/content/' + record.id + '/'}>Edit search and sharing settings <span aria-hidden="true">→</span></a>
@@ -90,6 +112,15 @@ const inherited = draft ? { body: draft.body, sections: draft.sections, seo: dra
     const status = form.querySelector<HTMLElement>('[data-status]')!;
     const mutate = ownerMutation<{ id: string }>(form.dataset.csrf ?? '');
     const tracking = trackDraft(form, status);
+    const kind = form.querySelector<HTMLSelectElement>('select[name="kind"]')!;
+    const client = form.querySelector<HTMLFieldSetElement>('[data-client-fields]')!;
+    const results = form.querySelector<HTMLFieldSetElement>('[data-results-fields]')!;
+    const updateProjectType = () => {
+      client.hidden = client.disabled = kind.value !== 'client';
+      results.hidden = results.disabled = kind.value === 'demo';
+    };
+    kind.addEventListener('change', updateProjectType);
+    updateProjectType();
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
@@ -115,7 +146,8 @@ const inherited = draft ? { body: draft.body, sections: draft.sections, seo: dra
         location.assign(form.dataset.base + '/projects/' + result.data.id + '/?saved=1');
         return;
       }
-      setStatus(status, ownerError(result.code, result.unknown), true);
+      const issues = Object.values(result.fieldErrors ?? {});
+      setStatus(status, issues.length ? issues.join(' ') : ownerError(result.code, result.unknown), true);
       submit.disabled = false;
     });
   }

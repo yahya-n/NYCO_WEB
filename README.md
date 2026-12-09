@@ -55,6 +55,8 @@ For the Render preview, seed with `node scripts/render-preview.mjs` and set `SIT
 
 Set `PUBLIC_ORIGIN` to a verified custom HTTPS domain to serve the public preview there. Open `/owner/` on that domain to reach the CMS on the Render hostname.
 
-Store the authenticated Cloudinary connection URL in the `CLOUDINARY_URL` secret. The app uploads both WebP variants as authenticated assets and serves them through its existing media permission checks. For email on Render Free, configure `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while the service is awake.
+Render stores both WebP variants in a private Supabase table with a 64 MiB media quota. To use Cloudinary for new uploads, set `CLOUDINARY_URL` to its authenticated connection URL. Existing database images remain available through the same media permission checks. For email on Render Free, configure `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while the service is awake.
+
+Use the CMS Contact form checklist to publish an approved Privacy policy and activate inquiries on the custom public domain. Inquiries can use the canonical domain while the Render hostname serves as a preview and CMS entry point.
 
 For a live release, set `PUBLIC_ORIGIN` and `OWNER_ORIGIN` to the verified HTTPS domains and remove `RENDER_PREVIEW`. Publish approved site revisions and configure the privacy policy, fallback address and retention settings before opening the form. Review the release and recovery steps in the [deployment runbook](docs/10-DEPLOYMENT-AND-TESTING-RUNBOOK.md).

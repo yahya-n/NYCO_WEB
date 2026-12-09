@@ -70,9 +70,10 @@ function projectFrom(raw: unknown): ProjectFields {
     throw new RequestError(422, 'invalid_project');
   }
   return {
-    slug: projectSlug, kind, service, clientName: field(input.clientName, 120, true), challenge: field(input.challenge, 3000, true, true),
+    slug: projectSlug, kind, service, clientName: kind === 'client' ? field(input.clientName, 120, true) : '',
+    challenge: field(input.challenge, 3000, true, true),
     solution: field(input.solution, 3000, true, true), role: field(input.role, 1500, true, true), results: field(input.results, 2500, true, true),
-    evidenceRef: reference(input.evidenceRef), permissionRef: reference(input.permissionRef), showClient: flag(input.showClient),
+    evidenceRef: reference(input.evidenceRef), permissionRef: reference(input.permissionRef), showClient: flag(input.showClient) && kind === 'client',
     showMedia: flag(input.showMedia), showResults: flag(input.showResults), coverId: image(input.coverId),
     galleryIds: values(input.galleryIds, 8, id => assetId.test(id)), liveUrl: secureUrl(input.liveUrl),
     relatedServices: values(input.relatedServices, 4, code => services.includes(code)), featured: flag(input.featured), sortOrder: order,
@@ -128,7 +129,7 @@ export async function metadataBlockers(locals: StoreLocals, path: string, draft:
   const { project, seo } = draft;
   if (project) {
     if (!draft.description || !project.challenge || !project.solution || !project.role) errors.push(`${draft.title} needs a summary, challenge, solution, and NYCO’s role.`);
-    if (project.showClient && (!project.clientName || project.kind !== 'client')) errors.push(`${draft.title} needs an eligible client name.`);
+    if (project.kind === 'client' && project.showClient && !project.clientName) errors.push(`${draft.title} needs a client display name to show the client on its public page.`);
     if (project.showResults && (!project.results || !project.evidenceRef || project.kind === 'demo')) errors.push(`${draft.title} needs verified results and an evidence reference.`);
     if (project.kind === 'client' && (project.showClient || project.showMedia || project.showResults || project.liveUrl) && !project.permissionRef) {
       errors.push(`${draft.title} needs permission to show client details, images, results, or its live website.`);

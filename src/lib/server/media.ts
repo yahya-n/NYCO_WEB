@@ -7,12 +7,17 @@ const assetId = /^[a-f0-9-]{36}$/i;
 const variants = ['full', 'thumb'] as const;
 type Variant = typeof variants[number];
 
-export interface MediaBucket {
+interface MediaObjects {
   put(key: string, bytes: Uint8Array, options: {
     httpMetadata: { contentType: string }; onlyIf: { etagDoesNotMatch: string };
   }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
 }
+
+export type MediaBucket = (MediaObjects | {
+  putVariants(id: string, full: Uint8Array, thumb: Uint8Array): Promise<void>;
+}) & {
+  get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
+};
 
 interface AssetRow {
   id: string; name: string; alt: string; caption: string; rightsRef: string; width: number; height: number;
@@ -137,9 +142,13 @@ export async function addMedia(locals: StoreLocals, env: NycoBindings, request: 
   if (reserved?.fingerprint !== fingerprint) throw new RequestError(409, 'operation_conflict');
   const complete = await getMediaDetails(locals, key);
   if (complete) return complete;
-  const writeOptions = { httpMetadata: { contentType: 'image/webp' }, onlyIf: { etagDoesNotMatch: '*' } };
-  // A retry never mutates an existing asset's bytes. A lost write can resume the same upload.
-  await Promise.all([bucket.put(`${key}/full`, full.bytes, writeOptions), bucket.put(`${key}/thumb`, thumb.bytes, writeOptions)]);
+  if ('putVariants' in bucket) {
+    await bucket.putVariants(key, full.bytes, thumb.bytes);
+  } else {
+    const writeOptions = { httpMetadata: { contentType: 'image/webp' }, onlyIf: { etagDoesNotMatch: '*' } };
+    // A retry never mutates an existing asset's bytes.
+    await Promise.all([bucket.put(`${key}/full`, full.bytes, writeOptions), bucket.put(`${key}/thumb`, thumb.bytes, writeOptions)]);
+  }
   const createdAt = new Date().toISOString();
   await db.prepare('INSERT INTO media_assets VALUES (?,?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT (id) DO NOTHING')
     .bind(key, name, alt, caption, rights, full.width, full.height, thumb.width, thumb.height, createdAt).run();

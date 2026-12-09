@@ -4,6 +4,6 @@ import PageHead from '../../../components/owner/PageHead.astro';
 import ProjectForm from '../../../components/owner/ProjectForm.astro';
 ---
 <OwnerLayout title="Add Project" active="Projects">
-  <PageHead title="Add Project" back={{ href: Astro.locals.ownerBase + '/projects/', label: 'Projects' }} />
+  <PageHead title="Add Project" description="Save the basics first. Add images, results, and permissions when the project is ready for review." back={{ href: Astro.locals.ownerBase + '/projects/', label: 'Projects' }} />
   <ProjectForm />
 </OwnerLayout>

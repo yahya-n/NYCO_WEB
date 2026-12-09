@@ -24,6 +24,7 @@ REVOKE ALL ON SCHEMA nyco_web FROM PUBLIC;
 SET LOCAL search_path TO nyco_web, pg_catalog;
 ${read('scripts/postgres-functions.sql')}
 ${app}
+${read('scripts/postgres-media.sql')}
 CREATE SCHEMA nyco_dispositions;
 REVOKE ALL ON SCHEMA nyco_dispositions FROM PUBLIC;
 SET LOCAL search_path TO nyco_dispositions, pg_catalog;

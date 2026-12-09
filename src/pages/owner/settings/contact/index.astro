@@ -6,13 +6,38 @@ import SettingsNav from '../../../../components/owner/SettingsNav.astro';
 import RevisionHistory from '../../../../components/owner/RevisionHistory.astro';
 import { fieldNames, getCaptureControl, getContent, getPublicForm, serviceCatalog } from '../../../../lib/server/store';
 import { ownerDate } from '../../../../lib/owner/view';
+import { legalBlockers, validPublicEmail } from '../../../../lib/server/legal-policy';
+import { canCaptureWithRetention, getRetentionPolicy } from '../../../../lib/server/retention-policy';
 
 const locals = Astro.locals;
 const base = locals.ownerBase;
-const result = await Promise.all([getContent(locals, 'contact-form'), getPublicForm(locals), getCaptureControl(locals)]).catch(() => null);
-const [item, liveForm, capture] = result ?? [null, null, null];
+const result = await Promise.all([
+  getContent(locals, 'contact-form'), getPublicForm(locals), getCaptureControl(locals),
+  getContent(locals, 'privacy'), locals.requirePublishedTerms ? getContent(locals, 'terms') : null,
+  canCaptureWithRetention(locals),
+]).catch(() => null);
+const [item, liveForm, capture, privacy, terms, journalReady] = result ?? [null, null, null, null, null, false];
 const canClose = capture?.emergencyClosed === 0 && item?.published?.config?.enabled && !item.publishedRevoked && liveForm?.fallbackEmail;
 const config = item?.draft.config;
+const policy = getRetentionPolicy(locals);
+const fallback = config?.fallbackEmail || locals.fallbackEmail;
+const fallbackReady = Boolean(fallback && validPublicEmail(fallback));
+const policies = [privacy, ...(locals.requirePublishedTerms ? [terms] : [])].map((record, index) => {
+  const label = index === 0 ? 'Privacy policy' : 'Terms';
+  const path = index === 0 ? '/privacy/' : '/terms/';
+  const published = record?.published;
+  const problems = published && published.approvalStatus === 'approved' && !record?.publishedRevoked
+    ? legalBlockers(locals, path, published, true) : ['Publish an approved version on the website.'];
+  const ready = problems.length === 0 || locals.localPreview;
+  const draftApproved = record?.draft.approvalStatus === 'approved';
+  const href = !record ? base + '/content/' : draftApproved && record.draft.id !== published?.id
+    ? base + '/publish/?revision=' + encodeURIComponent(record.draft.id) : base + '/content/' + encodeURIComponent(record.id) + '/';
+  return { label, ready, problems, href, action: draftApproved && !ready ? 'Review for publication' : 'Edit policy' };
+});
+const draftApproved = item?.draft.approvalStatus === 'approved';
+const previewLink = item ? base + '/preview/' + encodeURIComponent(item.draft.id) + '/' : '';
+const releaseLink = item ? base + '/publish/?revision=' + encodeURIComponent(item.draft.id) : '';
+const needsActivation = item && !item.draftRevoked && (item.draft.id !== item.published?.id || (config?.enabled && !liveForm?.enabled));
 const saved = Astro.url.searchParams.get('saved') === '1';
 const standardLabels = {
   name: 'Name', email: 'Email', intent: 'Intent', service: 'Service',
@@ -25,15 +50,49 @@ const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort
 });
 ---
 <OwnerLayout title="Contact form settings" active="Site settings">
-  <PageHead title="Contact form settings" description="Review what visitors see on the Contact page and manage whether they can submit an inquiry." />
+  <PageHead title="Contact form settings" description="Edit the form, check what’s blocking it, and open it for inquiries." />
   <SettingsNav current="contact" />
   {item && config ? (
+    <>
+    <section class="owner-panel owner-panel-pad contact-activation" id="form-setup" aria-labelledby="activation-title">
+      <div class="owner-row-title">
+        <h2 id="activation-title">Contact form checklist</h2>
+        <span class="owner-badge" data-state={liveForm?.enabled ? 'published' : 'issue'}>{liveForm?.enabled ? 'Accepting inquiries' : 'Closed to submissions'}</span>
+      </div>
+      {saved && <p role="status">Draft saved. Preview and approve this version before activating it.</p>}
+      <ol class="owner-checklist">
+        <li>
+          <h3>Check the saved form</h3>
+          <p>{config.enabled ? 'This draft is set to accept inquiries.' : 'Enable inquiries in Form availability and save the draft.'} Review the field labels, service options and confirmation message.</p>
+          <p>{fallbackReady ? `Fallback email on this draft: ${fallback}. Confirm that you can receive inquiries at this address.` : 'Add an email address that can receive inquiries when the form is closed.'} <a href="#fallback-email">Edit fallback email</a></p>
+          <a href={previewLink}>Preview the saved form</a>
+        </li>
+        <li>
+          <h3>Publish the policy</h3>
+          <p>{policy ? `Inquiries are due for deletion review after ${policy.days} days.` : 'Set the inquiry retention period and policy reference.'} {!journalReady && policy ? 'The deletion journal is unavailable.' : ''}</p>
+          {(!locals.attemptSecret || locals.inquiryCaptureBlocked) && <p>{!locals.attemptSecret ? 'The inquiry signing secret needs configuration.' : 'Choose a custom public website address for live inquiries.'}</p>}
+          {policies.map(policyCheck => <div>
+            <strong>{policyCheck.label}</strong> · {locals.localPreview ? 'Local preview' : policyCheck.ready ? 'Published' : policyCheck.problems.join(' ')}
+            {!policyCheck.ready && <p><a href={policyCheck.href}>{policyCheck.action}</a></p>}
+          </div>)}
+        </li>
+        <li>
+          <h3>Approve and activate</h3>
+          <p data-form-approval-state>{item.draftRevoked ? 'This draft was withdrawn. Save a new version to review.' : draftApproved ? 'Approval is recorded for the saved draft.' : 'Approve the saved draft after you review it.'}</p>
+          {needsActivation && <div class="owner-actions">
+            <a class="owner-btn owner-primary" data-form-approval-link hidden={draftApproved} href={'?approve=' + encodeURIComponent(item.draft.id) + '#revision-history'}>Approve saved draft</a>
+            <a class="owner-btn owner-primary" data-form-release-link hidden={!draftApproved} href={releaseLink}>Review and activate</a>
+          </div>}
+          <p>In Publish review, confirm the fallback inbox and resolve the checks shown. After activation, send a test inquiry from <a href={new URL('/contact/', locals.publicOrigin).href}>Contact</a> and find it in <a href={base + '/inquiries/'}>Inquiries</a>.</p>
+        </li>
+      </ol>
+    </section>
     <div class="owner-columns">
-      <form id="owner-contact-editor" class="owner-form" method="post" data-csrf={locals.csrfToken} data-version={item.version} data-generation={capture?.generation}>
+      <form id="owner-contact-editor" class="owner-form" method="post" data-csrf={locals.csrfToken} data-version={item.version} data-revision={item.draft.id} data-generation={capture?.generation}>
         <section class="owner-panel owner-panel-pad" aria-labelledby="availability-title">
           <h2 id="availability-title">Form availability</h2>
-          <label class="owner-check"><input name="enabled" type="checkbox" checked={config.enabled} /> Accept inquiries through the website form</label>
-          <p class="owner-muted">Turning off the form leaves the email option on the Contact page. Review and publish to apply the change.</p>
+          <label class="owner-check"><input name="enabled" type="checkbox" checked={config.enabled} /> Enable inquiries in this draft</label>
+          <p class="owner-muted">Save the change here and activate the approved draft in Publish review.</p>
         </section>
         <section class="owner-panel owner-panel-pad" aria-labelledby="fields-title">
           <h2 id="fields-title">Fields and help text</h2>
@@ -105,23 +164,19 @@ const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort
         </section>
         <div class="owner-form-footer">
           <button type="submit" class="owner-btn owner-primary">Save draft</button>
-          <p class="owner-form-status" data-status role="status" aria-live="polite">{saved ? 'Draft saved.' : ''}</p>
+          <p class="owner-form-status" data-status role="status" aria-live="polite"></p>
         </div>
         <noscript><p>Turn on JavaScript to save these settings.</p></noscript>
       </form>
       <aside class="owner-sidebar" aria-label="Contact form details">
         <section class="owner-panel owner-panel-pad">
-          <h3>Publication</h3>
+          <h3>Release status</h3>
           <dl class="owner-kv">
             <div><dt>Active form</dt><dd>{liveForm?.enabled ? 'Accepting inquiries' : 'Closed'}</dd></div>
             <div><dt>Saved draft</dt><dd>{item.draftRevoked ? 'Withdrawn' : config.enabled ? 'Form enabled' : 'Form closed'}</dd></div>
             <div><dt>Last saved</dt><dd>{ownerDate(item.draft.savedAt)}</dd></div>
             <div><dt>Published fallback</dt><dd>{liveForm?.fallbackEmail ?? locals.fallbackEmail ?? 'Awaiting configuration'}</dd></div>
           </dl>
-          <div class="owner-form-footer">
-            <a href={base + '/preview/' + encodeURIComponent(item.draft.id) + '/'}>Private preview <span aria-hidden="true">↗</span></a>
-            {!item.draftRevoked && item.published?.id !== item.draft.id && <a href={base + '/publish/?revision=' + encodeURIComponent(item.draft.id)}>Review for publication <span aria-hidden="true">→</span></a>}
-          </div>
         </section>
         {canClose && <section class="owner-panel owner-panel-pad">
           <h3>Emergency closure</h3>
@@ -141,6 +196,7 @@ const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort
         <RevisionHistory itemId={item.id} />
       </aside>
     </div>
+    </>
   ) : <LoadError />}
 </OwnerLayout>
 <script>
@@ -154,6 +210,15 @@ const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort
     const order = form.querySelector<HTMLOListElement>('[data-service-order]')!;
     const mutation = ownerMutation<{ id: string }>(form.dataset.csrf ?? '');
     const draft = trackDraft(form, status);
+    document.addEventListener('nyco:revision-approved', event => {
+      if ((event as CustomEvent).detail !== form.dataset.revision) return;
+      const approval = document.querySelector<HTMLElement>('[data-form-approval-state]');
+      const approvalLink = document.querySelector<HTMLElement>('[data-form-approval-link]');
+      const releaseLink = document.querySelector<HTMLElement>('[data-form-release-link]');
+      if (approval) approval.textContent = 'Approval is recorded for the saved draft.';
+      if (approvalLink) approvalLink.hidden = true;
+      if (releaseLink) releaseLink.hidden = false;
+    });
     let saving = false;
     const synchronizeMoves = () => {
       const rows = [...order.querySelectorAll('[data-option]')];
@@ -207,10 +272,11 @@ const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort
       const result = await mutation('/api/v1/admin/content/contact-form', 'PATCH', payload, form.dataset.version);
       if (result.ok) {
         draft.clean();
-        location.assign(location.pathname + '?saved=1');
+        location.assign(location.pathname + '?saved=1#form-setup');
         return;
       }
-      setStatus(status, ownerError(result.code, result.unknown), true);
+      const issues = Object.values(result.fieldErrors ?? {});
+      setStatus(status, issues.length ? issues.join(' ') : ownerError(result.code, result.unknown), true);
       saving = false;
       inputs.forEach(input => { input.disabled = false; });
       submit.removeAttribute('aria-disabled');

@@ -45,6 +45,7 @@ declare namespace App {
     cfContext?: { waitUntil(promise: Promise<unknown>): void };
     dispositionDb?: import('./lib/server/database').Database;
     stagingPreview?: boolean;
+    inquiryCaptureBlocked?: boolean;
     hostedOwner?: boolean;
     retentionDays?: number;
     retentionPolicyRef?: string;

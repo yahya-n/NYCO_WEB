@@ -26,6 +26,7 @@ const drafts = recoveryItem && recovered ? [{ ...recoveryItem, draft: recovered 
 const title = recoveryId ? 'Review recovery publication' : 'Publish review';
 const activeSelection = !selected || drafts.some(item => item.draft.id === selected);
 const initialFormSelected = drafts.some(item => item.id === 'contact-form' && item.draft.id === selected);
+const selectedFallback = drafts.find(item => item.id === 'contact-form')?.draft.config?.fallbackEmail || locals.fallbackEmail;
 ---
 <OwnerLayout {title} active="Content">
   <PageHead {title} description={recovery ? 'Review this historical revision as a new publication.' : 'Approve saved revisions in their editors, then review and activate a release.'} back={{ href: base + '/content/', label: 'Content library' }} />
@@ -58,7 +59,12 @@ const initialFormSelected = drafts.some(item => item.id === 'contact-form' && it
                 </div>
               ))}
             </div>
-            <label class="owner-check" data-fallback-row hidden={!initialFormSelected}><input type="checkbox" data-fallback /> I verified that the public fallback email can receive inquiries and completed the applicable form and inbox checks.</label>
+            <fieldset data-fallback-row hidden={!initialFormSelected} class="owner-field-panel">
+              <legend>Contact form checks</legend>
+              <p class="owner-muted">{selectedFallback ? `Public fallback email: ${selectedFallback}` : 'Add a public fallback email in Contact form settings.'}</p>
+              <label class="owner-check"><input type="checkbox" data-fallback /> I confirmed this inbox can receive inquiries and reviewed the saved form.</label>
+              <a href={base + '/settings/contact/#form-setup'}>Open the Contact form checklist</a>
+            </fieldset>
             <div class="owner-form-footer"><button class="owner-btn owner-primary" type="submit" data-review-button>Review selected changes</button></div>
             <noscript><p>Turn on JavaScript to review the release.</p></noscript>
           </form>
@@ -66,7 +72,8 @@ const initialFormSelected = drafts.some(item => item.id === 'contact-form' && it
         <aside class="owner-panel owner-panel-pad" aria-labelledby="review-title">
           <h2 id="review-title">Pre-publish checks</h2>
           <p class="owner-muted">Active generation <span class="owner-mono">{generation ?? 'unavailable'}</span></p>
-          <p data-review-status role="status" aria-live="polite">Select the revisions you want to review.</p>
+          <p>Preview the selected pages and check the copy, links, images and any approval or permissions they need.</p>
+          <p data-review-status role="status" aria-live="polite">Run review to see what’s ready and what needs attention.</p>
           <ul class="owner-blockers" data-blockers hidden></ul>
           <section data-review-items hidden>
             <h3>Reviewed routes</h3>
@@ -104,7 +111,7 @@ const initialFormSelected = drafts.some(item => item.id === 'contact-form' && it
     blockers: string[];
   };
   type ReviewedCandidate = Review & { confirmFallback: boolean; reopen: boolean };
-  type Activation = { generation: number; checksum: string; status: string };
+  type Activation = { generation: number; checksum: string; status: string; inquiryFormOpen?: boolean };
 
   const form = document.querySelector<HTMLFormElement>('#owner-release-review');
   if (form) {
@@ -162,11 +169,6 @@ const initialFormSelected = drafts.some(item => item.id === 'contact-form' && it
         return;
       }
       const includesForm = !fallbackRow.hidden;
-      if (includesForm && !fallback.checked) {
-        setStatus(status, 'Confirm the Contact form checks before requesting review.', true);
-        fallback.focus();
-        return;
-      }
       const confirmFallback = includesForm && fallback.checked;
       const reopen = Boolean(form.querySelector('[data-reopen="yes"]:checked'));
       busy = true;
@@ -232,7 +234,10 @@ const initialFormSelected = drafts.some(item => item.id === 'contact-form' && it
       form.querySelectorAll<HTMLInputElement>('input[name="revision"]').forEach(input => { input.disabled = true; });
       setStatus(status, '');
       resultBox.hidden = false;
-      setStatus(publishStatus, 'Activated generation ' + result.data.generation + '. Public readback pending.');
+      const headline = 'Activated generation ' + result.data.generation + '.';
+      const formStatus = result.data.inquiryFormOpen === true ? ' The Contact form is accepting inquiries.'
+        : result.data.inquiryFormOpen === false ? ' The Contact form is closed.' : ' Open the changed pages below to verify the release.';
+      setStatus(publishStatus, headline + (changes.some(change => change.type === 'form_settings') ? formStatus : ' View the changed pages below.'));
       resultBox.focus();
       const paths = new Set(changes.map(change => change.type === 'form_settings' ? '/contact/' : change.path));
       if (changes.some(change => change.type === 'article')) paths.add('/insights/');
