@@ -97,6 +97,7 @@ const events = `SELECT json_extract(value, '$.target_id') AS target_id,
   json_extract(value, '$.occurred_at') AS occurred_at FROM json_each(?)`;
 
 async function requireRecordedDispositions(live: Database, journal: Database) {
+  const verificationPageSize = 50;
   let kind = 'inquiry';
   let targetId = '';
   for (;;) {
@@ -107,16 +108,21 @@ async function requireRecordedDispositions(live: Database, journal: Database) {
       SELECT 'revision', revision_id, NULL, NULL, disposition_ref, revoked_at
       FROM content_revocations WHERE ('revision', revision_id) > (?, ?)
       ORDER BY kind, target_id LIMIT ?
-    `).bind(kind, targetId, kind, targetId, pageSize).all<Omit<JournalEvent, 'sequence'>>();
+    `).bind(kind, targetId, kind, targetId, verificationPageSize).all<Omit<JournalEvent, 'sequence'>>();
     if (results.length === 0) return;
-    const missing = await journal.prepare(`WITH expected AS (${events})
-      SELECT 1 FROM expected e WHERE NOT EXISTS (
-        SELECT 1 FROM disposition_events d WHERE d.kind = e.kind AND d.target_id = e.target_id
-          AND d.attempt_hash IS e.attempt_hash AND d.operation_id IS e.operation_id
-          AND d.disposition_ref IS e.disposition_ref AND d.occurred_at = e.occurred_at
-      ) LIMIT 1`).bind(JSON.stringify(results)).first();
-    if (missing) throw new RequestError(409, 'recovery_dispositions_pending');
-    if (results.length < pageSize) return;
+    const keys = results.map(() => '(?, ?)').join(', ');
+    const { results: recorded } = await journal.prepare(`SELECT kind, target_id, attempt_hash, operation_id, disposition_ref, occurred_at
+      FROM disposition_events WHERE (kind, target_id) IN (VALUES ${keys})`)
+      .bind(...results.flatMap(event => [event.kind, event.target_id])).all<Omit<JournalEvent, 'sequence'>>();
+    const byTarget = new Map(recorded.map(event => [`${event.kind}:${event.target_id}`, event]));
+    for (const event of results) {
+      const match = byTarget.get(`${event.kind}:${event.target_id}`);
+      if (!match || match.attempt_hash !== event.attempt_hash || match.operation_id !== event.operation_id
+        || match.disposition_ref !== event.disposition_ref || match.occurred_at !== event.occurred_at) {
+        throw new RequestError(409, 'recovery_dispositions_pending');
+      }
+    }
+    if (results.length < verificationPageSize) return;
     ({ kind, target_id: targetId } = results[results.length - 1]);
   }
 }

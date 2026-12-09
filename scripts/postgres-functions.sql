@@ -39,3 +39,11 @@ SET search_path = pg_catalog AS $$
   SELECT entry #>> '{}' FROM jsonb_path_query(document::jsonb, 'strict $.**') AS entries(entry)
   WHERE jsonb_typeof(entry) NOT IN ('object', 'array');
 $$;
+
+CREATE OR REPLACE FUNCTION enqueue_inquiry() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  EXECUTE format('INSERT INTO %I.notification_outbox (inquiry_id, next_run_at) VALUES ($1, $2)', TG_TABLE_SCHEMA)
+  USING NEW.id, NEW.created_at;
+  RETURN NEW;
+END;
+$$;

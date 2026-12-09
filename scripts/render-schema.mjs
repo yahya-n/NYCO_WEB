@@ -11,12 +11,8 @@ const app = migrations('migrations')
   FOREIGN KEY (draft_revision_id) REFERENCES content_revisions(id);
 
 CREATE TABLE release_sets`)
-  .replace(/CREATE TRIGGER queue_notification AFTER INSERT ON inquiries BEGIN([\s\S]*?)END;/, (_trigger, body) => `
-CREATE FUNCTION enqueue_inquiry() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
-BEGIN${body}  RETURN NEW;
-END;
-$$;
-CREATE TRIGGER queue_notification AFTER INSERT ON inquiries FOR EACH ROW EXECUTE FUNCTION enqueue_inquiry();`)
+  .replace(/CREATE TRIGGER queue_notification AFTER INSERT ON inquiries BEGIN[\s\S]*?END;/,
+    'CREATE TRIGGER queue_notification AFTER INSERT ON inquiries FOR EACH ROW EXECUTE FUNCTION enqueue_inquiry();')
   .replace(/\bwindow\b/g, '"window"');
 
 const journal = migrations('journal-migrations')

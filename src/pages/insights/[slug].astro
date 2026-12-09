@@ -23,7 +23,7 @@ const eligible = article?.type === 'article' ? article : null;
 if (!eligible) Astro.response.status = unavailable ? 503 : 404;
 if (eligible && !Astro.locals.previewFrame) Astro.response.headers.set('X-NYCO-Release', String(eligible.releaseGeneration));
 
-const localPreview = Astro.locals.localPreview;
+const localPreview = Astro.locals.localPreview || Astro.locals.stagingPreview;
 const websiteTopic = slug === websiteBrief.slug;
 const displayDate = eligible?.publishedAt
   ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(eligible.publishedAt))

@@ -20,7 +20,7 @@ const firstArticle = articles[0];
 if (firstArticle) Astro.response.headers.set('X-NYCO-Release', String(firstArticle.releaseGeneration));
 else Astro.response.status = unavailable ? 503 : 404;
 
-const localPreview = Astro.locals.localPreview;
+const localPreview = Astro.locals.localPreview || Astro.locals.stagingPreview;
 const title = page?.title || 'Insights';
 const description = page?.description || 'Practical guides for small-business owners planning websites, software, and automation.';
 const briefPath = `/insights/${websiteBrief.slug}/`;
