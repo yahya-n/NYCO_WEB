@@ -1,0 +1,52 @@
+---
+import type { Service } from '../../data/editorial-services';
+
+interface Props {
+  service: Service;
+}
+const { service } = Astro.props;
+const samples: Record<string, { context: string; reference: string; title: string; summary: string }> = {
+  websites: {
+    context: 'Local repair service',
+    reference: 'Sample service page',
+    title: 'Home air conditioner servicing',
+    summary: 'Maintenance and fault checks for home air conditioners in the local service area.',
+  },
+  'software-products': {
+    context: 'Work order',
+    reference: 'JOB-418',
+    title: 'Air conditioner maintenance visit',
+    summary: 'The job record gives the office and field teams one place to see what has been agreed.',
+  },
+};
+const sample = samples[service.slug];
+---
+
+<section class="wrap ed-section ed-service-example" aria-labelledby="illustration-title">
+  <div class="ed-section-heading">
+    <h2 id="illustration-title">{service.exampleTitle}</h2>
+    <p>Illustrative example</p>
+  </div>
+  {sample ? (
+    <div class="ed-sample">
+      <div class="ed-sample-top"><strong>{sample.context}</strong><span class:list={{ mono: sample.reference === 'JOB-418' }}>{sample.reference}</span></div>
+      <div class="ed-sample-grid">
+        <div class="ed-sample-intro">
+          <h3>{sample.title}</h3>
+          <p>{sample.summary}</p>
+        </div>
+        <dl>
+          {service.example.map(({ label, value, detail }) => (
+            <div><dt>{label}</dt><dd><strong>{value}</strong><p>{detail}</p></dd></div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  ) : (
+    <ol class:list={['ed-example', { 'ed-example-four': service.example.length === 4 }]}>
+      {service.example.map(({ label, value, detail }) => (
+        <li><p>{label}</p><h3>{value}</h3><span>{detail}</span></li>
+      ))}
+    </ol>
+  )}
+</section>

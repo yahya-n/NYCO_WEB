@@ -1,0 +1,57 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import NextStep from '../../components/editorial/NextStep.astro';
+import { listPublicPages } from '../../lib/server/store';
+import { websiteBrief } from '../../data/insight-fixture';
+import '../../styles/editorial.css';
+
+export const prerender = false;
+let unavailable = false;
+const pages = await listPublicPages(Astro.locals).catch(() => {
+  unavailable = true;
+  return [];
+});
+const page = pages.find(({ path }) => path === '/insights/');
+const articles = pages.filter(({ type }) => type === 'article')
+  .sort((first, second) => second.publishedAt.localeCompare(first.publishedAt))
+  .slice(0, 50);
+const firstArticle = articles[0];
+if (firstArticle) Astro.response.headers.set('X-NYCO-Release', String(firstArticle.releaseGeneration));
+else Astro.response.status = unavailable ? 503 : 404;
+
+const localPreview = Astro.locals.localPreview;
+const title = page?.title || 'Insights';
+const description = page?.description || 'Practical guides for small-business owners planning websites, software, and automation.';
+const briefPath = `/insights/${websiteBrief.slug}/`;
+---
+
+{articles.length > 0 ? (
+  <PublicLayout title={title} description={description} noIndex={localPreview} hasInsights>
+    <section class="wrap ed-hero ed-insights-hero">
+      <h1>{title}</h1>
+      <p class="ed-lead">{page?.body || description}</p>
+    </section>
+    <section class="wrap ed-insights-list" aria-label="Guides">
+      <div class:list={['ed-insights-grid', { 'ed-insight-single': articles.length === 1 }]}>
+        {articles.map((article) => (
+          <article class="ed-card ed-insight">
+            <div>
+              <div class="ed-insight-meta">
+                {article.path === briefPath && <span>Websites</span>}
+                {localPreview && <span>Draft preview</span>}
+              </div>
+              <h2><a href={article.path}>{article.title}</a></h2>
+              <p>{article.description || article.body}</p>
+            </div>
+            <div class="ed-insight-actions">
+              <a class="ed-link" href={article.path} aria-label={`Read ${article.title}`}>Read guide <span aria-hidden="true">→</span></a>
+              {article.path === briefPath && <a class="ed-link ed-link-quiet" href="/services/websites/">Related: Business websites</a>}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+    <NextStep title="Have a project in mind?" description="Tell us what you want to build or automate, and we can help you scope a useful next step." />
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}

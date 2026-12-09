@@ -1,0 +1,106 @@
+---
+import { designedSections, pageComposition, faqGroupsFromSections, type PageComposition } from '../../data/page-compositions';
+import { listPublicPages } from '../../lib/server/store';
+import DesignGroupFields from './DesignGroupFields.astro';
+import DesignItemFields from './DesignItemFields.astro';
+import DesignRowActions from './DesignRowActions.astro';
+
+interface Props {
+  path: string;
+  composition?: PageComposition;
+  legacySections?: { heading: string; paragraphs: string[] }[];
+}
+const { path, composition, legacySections } = Astro.props;
+const definitions = designedSections(path);
+const byId = new Map(definitions.map(definition => [definition.id, definition]));
+const sharedFaq = path === '/faq/';
+const directory = path === '/services/';
+const page = pageComposition(path, composition);
+const sections = page.sections.map(section => !composition && sharedFaq && section.id === 'faq' && legacySections?.length
+  ? { ...section, groups: faqGroupsFromSections(legacySections) }
+  : section);
+const choices = sections.some(section => byId.get(section.id)?.fields.includes('references'))
+  ? await listPublicPages(Astro.locals).catch(() => []) : [];
+---
+{sections.length > 0 && <section class="owner-panel owner-panel-pad owner-form" id="design-sections" aria-labelledby="design-heading" data-page-composition>
+  <h2 id="design-heading">{sharedFaq ? 'Questions and categories' : 'Designed sections'}</h2>
+  <p class="owner-muted">{sharedFaq
+    ? 'Write each question and answer once, then choose the pages where the question should appear.'
+    : 'Edit the defined sections, choose which appear, and move them into order. The page heading stays first.'}</p>
+  {choices.length > 0 && <>
+    <datalist id="nyco-eligible-insights">{choices.filter(page => page.type === 'article').map(page => <option value={page.path}>{page.title}</option>)}</datalist>
+    <datalist id="nyco-eligible-projects">{choices.filter(page => /^\/work\/[^/]+\/$/.test(page.path)).map(page => <option value={page.path}>{page.title}</option>)}</datalist>
+  </>}
+  <div class="owner-section-fields" data-design-sections>
+    {sections.map((section, index) => {
+      const definition = byId.get(section.id);
+      if (!definition) return null;
+      const fields = definition.fields;
+      return <details class="owner-field-panel" data-design-section={section.id} data-locked={definition.locked ? 'true' : undefined}
+        open={sharedFaq ? section.id === 'faq' : index === 0}>
+        <summary><span>{definition.name}</span><span data-visibility-status hidden={section.visible}>Hidden</span></summary>
+        <div class="owner-form design-fields">
+          {!definition.locked && <div class="owner-actions design-section-controls">
+            <label class="owner-check"><input type="checkbox" data-design-visible checked={section.visible} />Show on the page</label>
+            <button class="owner-btn" type="button" data-design-action="section-up" aria-label={`Move ${definition.name} earlier`}>↑</button>
+            <button class="owner-btn" type="button" data-design-action="section-down" aria-label={`Move ${definition.name} later`}>↓</button>
+          </div>}
+          {section.id === 'hero' && <p class="owner-muted">Edit the heading and introduction in <a href="#copy">Page copy</a>.</p>}
+          {section.id === 'intro' && <p class="owner-muted">Write these sections in <a href="#sections">Custom text sections</a>.</p>}
+          {fields.includes('heading') && <label class="owner-field"><span class="owner-label">Section heading</span>
+            <input data-design-field="heading" maxlength="150" value={section.heading} /></label>}
+          {fields.includes('description') && <label class="owner-field"><span class="owner-label">Section description</span>
+            <textarea data-design-field="description" maxlength="1000" rows="3">{section.description}</textarea></label>}
+          {fields.includes('buttons') && <div data-design-collection data-max="2">
+            <div class="owner-section-fields" data-design-list="buttons">
+              {section.buttons.map(button => <fieldset class="owner-field-panel" data-design-entry>
+                <legend>Website button</legend>
+                <label class="owner-field"><span class="owner-label">Button label</span><input data-design-field="label" maxlength="80" required value={button.label} /></label>
+                <label class="owner-field"><span class="owner-label">Button destination</span><input data-design-field="href" maxlength="200" required value={button.href} /></label>
+                <DesignRowActions label="button" />
+              </fieldset>)}
+            </div>
+            <template><fieldset class="owner-field-panel" data-design-entry>
+              <legend>Website button</legend>
+              <label class="owner-field"><span class="owner-label">Button label</span><input data-design-field="label" maxlength="80" required /></label>
+              <label class="owner-field"><span class="owner-label">Button destination</span><input data-design-field="href" maxlength="200" required placeholder="/contact/" /></label>
+              <DesignRowActions label="button" />
+            </fieldset></template>
+            <button class="owner-btn" type="button" data-design-add>Add button</button>
+          </div>}
+          {fields.includes('items') && <div data-design-collection data-max="12">
+            <div class="owner-section-fields" data-design-list="items">
+              {section.items.map(item => <DesignItemFields {item} {definition} />)}
+            </div>
+            <template><DesignItemFields {definition} /></template>
+            <button class="owner-btn" type="button" data-design-add>{section.id === 'faq' ? 'Add question' : 'Add item'}</button>
+          </div>}
+          {fields.includes('groups') && <div data-design-collection data-max="8">
+            <div class="owner-section-fields" data-design-list="groups">
+              {section.groups.map(group => <DesignGroupFields {group} {definition} {directory} {sharedFaq} />)}
+            </div>
+            <template><DesignGroupFields {definition} {directory} {sharedFaq} /></template>
+            <button class="owner-btn" type="button" data-design-add>{sharedFaq ? 'Add category' : 'Add group'}</button>
+          </div>}
+          {fields.includes('references') && <label class="owner-field">
+            <span class="owner-label">{section.id === 'insights' ? 'Featured Insight path' : section.id === 'work' ? 'Featured project path' : 'Related page paths'}</span>
+            {section.id === 'related' ? <textarea rows="3" data-design-field="references" maxlength="920"
+              placeholder="/services/websites/">{section.references.join('\n')}</textarea>
+              : <input data-design-field="references" maxlength="150" value={section.references[0] ?? ''}
+                  list={section.id === 'insights' ? 'nyco-eligible-insights' : 'nyco-eligible-projects'}
+                  placeholder={section.id === 'insights' ? '/insights/website-brief/' : '/work/project-name/'} />}
+            <small>{section.id === 'related' ? 'Enter one website path per line.' : section.id === 'insights' ? 'Leave blank to show the latest published Insight.' : 'Choose one published project path.'}</small>
+          </label>}
+        </div>
+      </details>;
+    })}
+  </div>
+</section>}
+<style>
+  [data-design-section] > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; }
+  [data-design-section] > summary [data-visibility-status] { margin-left: .65rem; font-size: .84rem; color: var(--owner-muted); font-weight: 400; }
+  .design-fields { margin-top: .65rem; }
+  .design-section-controls { align-items: center; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
+  .design-section-controls label { margin-right: auto; }
+  [data-design-collection] > button { margin-top: .65rem; }
+</style>

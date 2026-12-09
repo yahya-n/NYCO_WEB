@@ -1,0 +1,24 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import ContentEditor from '../../../components/owner/ContentEditor.astro';
+import { getContent } from '../../../lib/server/store';
+
+const base = Astro.locals.ownerBase;
+const id = Astro.params.id ?? '';
+if (id === 'contact-form') return Astro.redirect(base + '/settings/contact/');
+if (id === 'site-brand') return Astro.redirect(base + '/settings/brand/');
+let unavailable = false;
+const item = await getContent(Astro.locals, id).catch(() => { unavailable = true; return null; });
+if (!item && !unavailable) Astro.response.status = 404;
+const title = unavailable ? 'Edit content' : item ? item.draft.title : 'Content not found';
+---
+<OwnerLayout {title} active="Content">
+  <PageHead {title} description={item ? 'Edit the structured copy for this page.' : undefined} back={{ href: base + '/content/', label: 'Content library' }} />
+  {unavailable ? <LoadError /> : item ? (
+    <ContentEditor {item} saved={Astro.url.searchParams.get('saved') === '1'} />
+  ) : (
+    <div class="owner-panel owner-empty"><p>This item could not be found in the content library.</p></div>
+  )}
+</OwnerLayout>

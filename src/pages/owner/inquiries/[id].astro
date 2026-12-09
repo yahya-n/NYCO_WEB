@@ -1,0 +1,199 @@
+---
+import { env } from 'cloudflare:workers';
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import InquiryTable from '../../../components/owner/InquiryTable.astro';
+import RetentionDeleteDialog from '../../../components/owner/RetentionDeleteDialog.astro';
+import { getInquiry, listInquiries } from '../../../lib/server/store';
+import { getRetentionPolicy } from '../../../lib/server/retention';
+import { inquiryMailConfigured } from '../../../lib/server/inquiry-mail';
+import { inquiryStatuses, notificationLabels, ownerDate } from '../../../lib/owner/view';
+
+const locals = Astro.locals;
+const id = Astro.params.id ?? '';
+const listPath = locals.ownerBase + '/inquiries/';
+const retentionPath = listPath + 'retention/';
+const fromRetention = Astro.url.searchParams.get('from') === 'retention';
+let unavailable = false;
+const result = await Promise.all([getInquiry(locals, id), listInquiries(locals), getRetentionPolicy(locals)]).catch(() => { unavailable = true; return null; });
+const [inquiry, records, policy] = result ?? [null, [], null];
+if (!inquiry && !unavailable) Astro.response.status = 404;
+const title = inquiry ? inquiry.serviceLabel + ' inquiry' : unavailable ? 'Inquiry' : 'Inquiry not found';
+const updated = Astro.url.searchParams.get('updated') === '1';
+const statusLabels = Object.fromEntries(inquiryStatuses);
+const smtpConfigured = inquiryMailConfigured(env);
+const deadline = inquiry?.deleteDueAt;
+const due = Boolean(deadline && new Date(deadline).getTime() <= Date.now());
+const extensionUsed = (inquiry?.retentionExtensionDays ?? 0) > 0;
+const canExtend = Boolean(policy && policy.maxExtensionDays > 0 && inquiry?.retentionPolicyRef && deadline && !due && !extensionUsed);
+---
+<OwnerLayout {title} active="Inquiries">
+  <div id="owner-inquiry-head">
+    <PageHead {title} description={inquiry ? 'Received ' + ownerDate(inquiry.createdAt) + ' through the Contact form.' : undefined} back={{ href: fromRetention ? retentionPath : listPath, label: fromRetention ? 'Back to retention review' : 'Back to inquiries' }}>
+      {inquiry && <span slot="meta" class="owner-badge" data-state={inquiry.status}>{statusLabels[inquiry.status]}</span>}
+    </PageHead>
+  </div>
+  {unavailable ? <LoadError /> : inquiry ? (
+    <div class="owner-columns owner-columns-inbox" data-inquiry-operations id="owner-private-inquiry">
+      <div class="owner-inbox-context" data-pending-hide><InquiryTable {records} currentId={inquiry.id} /></div>
+      <article class="owner-sidebar" aria-label="Inquiry details">
+        <section class="owner-panel owner-panel-pad" aria-labelledby="triage-title" data-pending-hide>
+          <h2 id="triage-title">Inquiry status</h2>
+          <form id="owner-inquiry" class="owner-form" method="post" data-csrf={locals.csrfToken} data-version={inquiry.version} data-id={inquiry.id} data-from-retention={fromRetention ? 'yes' : undefined}>
+            <div class="owner-field">
+              <label for="inquiry-status">Status</label>
+              <select id="inquiry-status" name="status">{inquiryStatuses.map(([value, label]) => <option value={value} selected={inquiry.status === value}>{label}</option>)}</select>
+            </div>
+            <div class="owner-form-footer">
+              <button class="owner-btn owner-primary" type="submit">Update status</button>
+              <p class="owner-form-status" data-status role="status">{updated ? 'Inquiry status updated.' : ''}</p>
+            </div>
+            <noscript><p>Turn on JavaScript to update the inquiry.</p></noscript>
+          </form>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="brief-title" data-pending-hide>
+          <h2 id="brief-title">Project brief</h2>
+          <dl class="owner-kv">
+            <div><dt>Name</dt><dd>{inquiry.name}</dd></div>
+            <div><dt>Email</dt><dd>{inquiry.email}</dd></div>
+            {inquiry.company && <div><dt>Company</dt><dd>{inquiry.company}</dd></div>}
+            <div><dt>Intent</dt><dd>{inquiry.intent === 'consultation' ? 'Consultation' : 'Project'}</dd></div>
+            <div><dt>Service</dt><dd>{inquiry.serviceLabel}</dd></div>
+          </dl>
+          <p class="owner-message">{inquiry.description}</p>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="notification-title" data-pending-hide>
+          <h2 id="notification-title">Email notification</h2>
+          <p><span class="owner-badge" data-state={['failed', 'unknown'].includes(inquiry.notificationStatus) ? 'issue' : undefined}>{notificationLabels[inquiry.notificationStatus] ?? 'Status unavailable'}</span></p>
+          <p class="owner-muted">{smtpConfigured ? 'Gmail SMTP is configured. Your inbox keeps this inquiry regardless of email status.' : 'Gmail SMTP setup is pending. Inquiries are saved in this inbox.'}</p>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="retention-title" data-pending-hide>
+          <h2 id="retention-title">Retention</h2>
+          <dl class="owner-kv">
+            <div><dt>Review date</dt><dd>{deadline ? <time datetime={deadline}>{ownerDate(deadline)}</time> : 'Unscheduled'} {due && <span class="owner-badge" data-state="issue">Due</span>}</dd></div>
+            <div><dt>Policy for this inquiry</dt><dd>{inquiry.retentionPolicyRef ?? 'Awaiting assignment'}</dd></div>
+            {extensionUsed && <div><dt>Extension applied</dt><dd>{inquiry.retentionExtensionDays} days</dd></div>}
+          </dl>
+          {!policy && <p class="owner-muted">Retention actions are available when an approved policy is configured.</p>}
+          {policy && !policy.canDelete && <p class="owner-muted">Deletion requires the recovery journal to be available.</p>}
+          {canExtend && policy && (
+            <details class="owner-extend-details">
+              <summary>Extend retention</summary>
+              <form id="owner-extension" class="owner-form" method="post">
+                <p class="owner-muted">Use a single extension for an active inquiry or an approved hold.</p>
+                <div class="owner-field">
+                  <label for="extension-days">Additional days</label>
+                  <input type="number" id="extension-days" name="days" min="1" max={policy.maxExtensionDays} required step="1" aria-describedby="extension-days-help" />
+                  <small id="extension-days-help">Enter 1 to {policy.maxExtensionDays} days.</small>
+                </div>
+                <div class="owner-field">
+                  <label for="extension-reason">Reason</label>
+                  <select name="reason" id="extension-reason" required>
+                    <option value="">Choose a reason</option>
+                    <option value="active_inquiry">Active inquiry</option>
+                    <option value="approved_hold">Approved hold</option>
+                  </select>
+                </div>
+                <div class="owner-field">
+                  <label for="extension-ref">Approval reference</label>
+                  <input id="extension-ref" name="approvalRef" minlength="2" maxlength="120" pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{1,119}" required aria-describedby="extension-ref-help" />
+                  <small id="extension-ref-help">Use an internal reference. Leave out personal information.</small>
+                </div>
+                <div class="owner-form-footer">
+                  <button class="owner-btn" type="submit">Save extension</button>
+                  <p class="owner-form-status" data-extension-status role="status"></p>
+                </div>
+                <noscript><p>Turn on JavaScript to save a retention extension.</p></noscript>
+              </form>
+            </details>
+          )}
+          <a class="owner-list-link" href={retentionPath}>Open retention review <span aria-hidden="true">→</span></a>
+        </section>
+        {policy?.canDelete && <section class="owner-panel owner-panel-pad" aria-labelledby="remove-title">
+          <h2 id="remove-title">Delete inquiry</h2>
+          <p class="owner-muted">Remove this inquiry from the live workspace after reviewing its retention requirements.</p>
+          <RetentionDeleteDialog id={inquiry.id} version={inquiry.version} {retentionPath} />
+        </section>}
+      </article>
+    </div>
+  ) : <div class="owner-panel owner-empty"><p>This inquiry is unavailable.</p><a href={retentionPath}>Check retention review</a></div>}
+  <section class="owner-panel owner-empty" id="owner-deletion-confirmed" tabindex="-1" hidden aria-labelledby="owner-deletion-title">
+    <h1 id="owner-deletion-title">Inquiry deletion confirmed</h1>
+    <p>The inquiry has been removed from the live workspace.</p>
+    <div class="owner-actions"><a class="owner-btn" href={retentionPath}>Open retention review</a><a href={listPath}>Back to inquiries</a></div>
+  </section>
+</OwnerLayout>
+<script>
+  import { ownerError, ownerMutation, setStatus } from '../../../lib/owner/client';
+
+  const form = document.querySelector<HTMLFormElement>('#owner-inquiry');
+  if (form) {
+    const mutation = ownerMutation<unknown>(form.dataset.csrf ?? '');
+    const endpoint = '/api/v1/admin/inquiries/' + encodeURIComponent(form.dataset.id ?? '');
+    const resultText = form.querySelector<HTMLElement>('[data-status]')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const statusField = form.querySelector<HTMLSelectElement>('select[name="status"]')!;
+    const operations = document.getElementById('owner-private-inquiry');
+    const blocked = () => operations?.hasAttribute('data-inquiry-in-flight');
+    const toggleBusy = (busy: boolean) => operations?.toggleAttribute('data-inquiry-in-flight', busy);
+    operations?.addEventListener('nyco:inquiry-deletion-pending', () => {
+      operations.querySelectorAll('[data-pending-hide]').forEach(section => section.remove());
+      operations.classList.remove('owner-columns-inbox');
+    });
+    operations?.addEventListener('nyco:inquiry-deleted', () => {
+      const confirmed = document.getElementById('owner-deletion-confirmed');
+      operations.remove();
+      document.getElementById('owner-inquiry-head')?.remove();
+      if (confirmed) {
+        confirmed.hidden = false;
+        confirmed.focus();
+      }
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (blocked()) return;
+      toggleBusy(true);
+      submit.setAttribute('aria-disabled', 'true');
+      setStatus(resultText, 'Updating status…');
+      const status = statusField.value;
+      statusField.disabled = true;
+      const result = await mutation(endpoint, 'PATCH', { status }, form.dataset.version);
+      if (result.ok) {
+        location.assign(location.pathname + '?updated=1' + (form.dataset.fromRetention === 'yes' ? '&from=retention' : ''));
+        return;
+      }
+      setStatus(resultText, ownerError(result.code, result.unknown), true);
+      toggleBusy(false);
+      statusField.disabled = false;
+      submit.removeAttribute('aria-disabled');
+    });
+
+    const extension = document.querySelector<HTMLFormElement>('#owner-extension');
+    if (extension) {
+      const extensionStatus = extension.querySelector<HTMLElement>('[data-extension-status]')!;
+      const save = extension.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const fields = extension.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select');
+      extension.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (blocked()) return;
+        const formData = new FormData(extension);
+        const input = { days: Number(formData.get('days')), reason: formData.get('reason'), approvalRef: formData.get('approvalRef') };
+        toggleBusy(true);
+        fields.forEach(field => { field.disabled = true; });
+        save.setAttribute('aria-disabled', 'true');
+        setStatus(extensionStatus, 'Saving retention extension…');
+        const result = await mutation(endpoint + '/retention', 'POST', input, form.dataset.version);
+        if (result.ok) {
+          location.reload();
+          return;
+        }
+        setStatus(extensionStatus, ownerError(result.code, result.unknown), true);
+        toggleBusy(false);
+        fields.forEach(field => { field.disabled = false; });
+        save.removeAttribute('aria-disabled');
+      });
+    }
+  }
+</script>

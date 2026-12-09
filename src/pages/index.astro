@@ -1,0 +1,262 @@
+---
+import Icon from '../components/Icon.astro';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { listPublicPages } from '../lib/server/store';
+import { pageComposition, sharedFaqsFor } from '../data/page-compositions';
+
+const pages = await listPublicPages(Astro.locals).catch(() => []);
+const home = pages.find(page => page.path === '/');
+const articles = pages.filter(page => page.type === 'article').sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+const projects = pages.filter(page => page.project);
+const faqPage = pages.find(page => page.path === '/faq/');
+const sharedFaq = sharedFaqsFor(faqPage?.composition, '/');
+const title = home?.title ?? 'From first click to booked job.';
+const description = home?.body || 'NYCO builds websites, custom software, and automation for small businesses.';
+const sections = pageComposition('/', home?.composition).sections.filter(section => section.visible);
+const hasWorkflow = sections.some(section => section.id === 'workflow');
+if (!home && !Astro.locals.localPreview) Astro.response.status = 503;
+if (home) {
+  Astro.response.headers.set('X-NYCO-Release', String(home.releaseGeneration));
+  Astro.response.headers.set('Cache-Control', 'no-store');
+}
+---
+<PublicLayout title="Websites and automation for small businesses" description={home?.description || description} hasInsights={articles.length > 0}>
+  {Astro.response.status === 503 ? (
+    <section class="wrap section"><h1>Website temporarily unavailable</h1><p>Please check back shortly.</p></section>
+  ) : sections.map(section => {
+    switch (section.id) {
+      case 'hero': return (
+        <section class:list={['hero', { 'hero-with-workflow': sections[1]?.id === 'workflow' }]}>
+          <div class="wrap">
+            <h1>{title === 'From first click to booked job.' ? <>From first click<br /> to booked job.</> : title}</h1>
+            <p class="hero-copy">{description}</p>
+            <div class="hero-actions">
+              {section.buttons.filter(button => button.href !== '#workflow-example' || hasWorkflow)
+                .map((button, index) => <a class:list={['button', { primary: index === 0 }]} href={button.href}>{button.label}</a>)}
+            </div>
+          </div>
+        </section>
+      );
+      case 'workflow': return section.items.length > 0 && (
+        <section class="home-workflow">
+          <div class="wrap">
+            <figure class="workflow" id="workflow-example" tabindex="-1" aria-label={section.description || section.heading}>
+              <figcaption>{section.heading}</figcaption>
+              <ol class="workflow-tray">
+                {section.items.map((step, index) => (
+                  <li class:list={['workflow-card', { reviewed: index === 1 }]}>
+                    <div class="workflow-header">
+                      <span>{step.title}</span>
+                      <span class="workflow-step mono" aria-label={`Step ${index + 1}`}>{String(index + 1).padStart(2, '0')}</span>
+                    </div>
+                    <dl>{step.details?.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                    <p class="workflow-summary">{step.description}</p>
+                    {step.label && <div class="workflow-status"><span>Status</span><span class:list={{ approval: index === 1 }}>{step.label}</span></div>}
+                  </li>
+                ))}
+              </ol>
+            </figure>
+          </div>
+        </section>
+      );
+      case 'banner':
+      case 'closing': return (
+        <section class={section.id === 'banner' ? 'ink-band' : 'section low'}>
+          <div class="wrap band-row">
+            <div><h2>{section.heading}</h2>{section.description && <p>{section.description}</p>}</div>
+            <div class="section-actions">
+              {section.buttons.map((button, index) => (
+                <a class:list={['button', { primary: section.id === 'closing' && index === 0 }]} href={button.href}>{button.label}{section.id === 'banner' && <Icon name="arrow" size={17} />}</a>
+              ))}
+            </div>
+          </div>
+        </section>
+      );
+      case 'services': return (
+        <section class="section"><div class="wrap">
+          <div class="section-intro"><h2>{section.heading}</h2><p>{section.description}</p></div>
+          <div class="service-groups">{section.groups.map(group => (
+            <div class="service-group"><h3>{group.title}</h3>{group.items.map(service => (
+              <a class="service-row" href={service.href ?? '/services/'}>
+                <span class="service-title">{service.title}</span><span class="service-copy">{service.description}</span><Icon name="arrow-up-right" size={19} />
+              </a>
+            ))}</div>
+          ))}</div>
+        </div></section>
+      );
+      case 'process': return (
+        <section class="section low"><div class="wrap">
+          <div class="section-intro"><h2>{section.heading}</h2><p>{section.description}</p></div>
+          <ol class="process-list">{section.items.map((step, index) => (
+            <li><span class="mono">{String(index + 1).padStart(2, '0')}</span><h3>{step.title}</h3><p>{step.description}</p></li>
+          ))}</ol>
+        </div></section>
+      );
+      case 'intro': return Boolean(home?.sections.length) && (
+        <section class="section"><div class="wrap extras">{home!.sections.map(block => (
+          <div><h2>{block.heading}</h2>{block.paragraphs.map(paragraph => <p>{paragraph}</p>)}</div>
+        ))}</div></section>
+      );
+      case 'insights':
+      case 'work': {
+        const eligible = section.id === 'insights' ? articles : projects;
+        const featured = section.references.length ? eligible.find(page => page.path === section.references[0])
+          : eligible.find(page => page.project?.featured) ?? eligible[0];
+        return featured && (
+          <section class="section"><div class="wrap section-intro insight">
+            <h2>{section.heading}</h2>
+            <div class="insight-entry">
+              <h3><a href={featured.path}>{featured.title}</a></h3><p>{featured.description}</p>
+              {section.buttons.map(button => <a class="quiet-link" href={button.href}>{button.label}<Icon name="arrow" size={16} /></a>)}
+            </div>
+          </div></section>
+        );
+      }
+      case 'faq': {
+        const questions = [...section.items, ...sharedFaq].filter((entry, index, items) =>
+          items.findIndex(item => item.title === entry.title) === index);
+        return questions.length > 0 && (
+          <section class="section"><div class="wrap section-intro faq">
+            <h2>{section.heading}</h2>
+            <div>{questions.map(question => (
+              <details><summary>{question.title}<Icon name="chevron" size={18} /></summary><p>{question.description}</p></details>
+            ))}</div>
+          </div></section>
+        );
+      }
+    }
+  })}
+</PublicLayout>
+
+<style>
+  .hero-with-workflow { border-bottom: 0; }
+  .hero { padding-block: 48px 54px; border-bottom: 1px solid var(--line); }
+  .hero h1 { font-size: clamp(2.25rem, 6.4vw, 5rem); line-height: 1.1; letter-spacing: -.031em; text-wrap: initial; }
+  .hero-copy { margin-top: 20px; max-width: 52ch; color: var(--muted); font-size: clamp(1rem, 2vw, 1.125rem); }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+  .workflow { margin: 0; }
+  .home-workflow { padding-bottom: 72px; border-bottom: 1px solid var(--line); }
+  .section-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .workflow-summary { display: none; }
+  .workflow-tray {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+    padding: 16px;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--low);
+  }
+  .workflow-card { display: flex; flex-direction: column; padding: 18px; background: var(--cotton); border: 1px solid var(--line); border-radius: var(--radius); }
+  .workflow-card:last-child { background: var(--paper); }
+  .workflow-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .workflow-step { color: var(--muted); }
+  .workflow-card dl { display: grid; gap: 13px; margin-block: 15px 20px; }
+  .workflow-card dt, .workflow-status > span:first-child { font-size: .875rem; color: var(--muted); }
+  .workflow-card dd { margin-top: 3px; }
+  .workflow-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 12px; margin-top: auto; min-height: 43px; border-top: 1px solid var(--line); font-size: .875rem; }
+  .approval { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--coral); border-radius: 4px; color: var(--coral); font-weight: 600; }
+  figcaption { margin-top: 12px; color: var(--muted); font-size: .875rem; }
+
+  @media (max-width: 767px) {
+    .hero-with-workflow { padding-bottom: 38px; }
+    .home-workflow { padding-bottom: 0; }
+    .workflow {
+      margin-inline: calc(-1 * var(--margin));
+      padding: 24px var(--margin) 30px;
+      background: var(--ink);
+      color: var(--cotton);
+    }
+    .workflow:focus-visible { outline-offset: -4px; }
+    figcaption { margin: 0 0 17px; color: #d9cfcb; }
+    .workflow-tray { gap: 0; border: 0; border-radius: 0; padding: 0; background: none; }
+    .workflow-card, .workflow-card:last-child {
+      position: relative;
+      display: block;
+      border: 0;
+      border-radius: 0;
+      padding: 7px 0 18px 28px;
+      background: none;
+    }
+    .workflow-card:not(:last-child)::before { content: ''; position: absolute; top: 14px; bottom: -15px; left: 6px; border-left: 1px solid #807572; }
+    .workflow-card::after { content: ''; position: absolute; top: 15px; left: 2px; width: 9px; height: 9px; border: 2px solid #d9cfcb; background: var(--ink); border-radius: 100%; }
+    .workflow-card.reviewed::after { border-color: #f09582; background: #f09582; }
+    .workflow-card:last-child { padding-bottom: 0; }
+    .workflow-header { padding: 0; border: 0; }
+    .workflow-step, .workflow-card dl, .workflow-status { display: none; }
+    .workflow-summary { display: block; margin-top: 3px; color: #d9cfcb; font-size: .9rem; }
+    .ink-band { display: none; }
+  }
+
+  .ink-band { padding-block: 44px; background: var(--ink); color: var(--cotton); }
+  .ink-band p { color: #d9cfcb; }
+  .band-row { display: grid; gap: 20px; align-items: center; }
+  .band-row p { margin-top: 12px; }
+  .band-row .button { justify-self: start; }
+
+  .section { padding-block: 48px; border-bottom: 1px solid var(--line); }
+  .section-intro { display: grid; align-items: start; gap: 12px 24px; }
+  .section-intro > p, .process-list p, .faq p, .extras p, .insight p, .low .band-row p { color: var(--muted); }
+  .section-intro > p { font-size: 1.125rem; }
+  .service-groups { display: grid; gap: 32px; margin-top: 32px; }
+  .service-group h3 { padding-bottom: 12px; }
+  .service-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 7px 12px;
+    border-top: 1px solid var(--line);
+    padding-block: 18px;
+    text-decoration: none;
+  }
+  .service-row:last-child { border-bottom: 1px solid var(--line); }
+  .service-row:hover { background: var(--low); }
+  .service-title { font-size: 1.2rem; font-weight: 500; text-decoration: underline; text-decoration-color: var(--coral); text-underline-offset: .23em; }
+  .service-copy { grid-column: 1 / -1; grid-row: 2; color: var(--muted); }
+  .service-row :global(svg) { justify-self: end; color: var(--coral); }
+
+  .low { background: var(--low); }
+  .process-list { display: grid; gap: 16px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .process-list li { border: 1px solid var(--line); border-radius: var(--radius); background: var(--cotton); padding: 22px; }
+  .process-list .mono { color: var(--muted); }
+  .process-list h3 { margin-top: 11px; }
+  .process-list p, .extras p { margin-top: 9px; }
+  .extras { display: grid; gap: 24px; }
+  .insight-entry { padding-block: 16px; border-block: 1px solid var(--line); }
+  .insight-entry p { margin-top: 6px; }
+  .quiet-link { display: inline-flex; gap: 7px; align-items: center; margin-top: 14px; }
+  .faq details { border-top: 1px solid var(--line); }
+  .faq details:last-child { border-bottom: 1px solid var(--line); }
+  .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 18px; cursor: pointer; font-weight: 500; list-style: none; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq details[open] summary :global(svg) { transform: rotate(180deg); }
+  .faq details p { padding-bottom: 18px; }
+
+  @media (min-width: 768px) {
+    .hero { padding-block: 62px 72px; }
+    .hero-copy { margin-top: 22px; }
+    .hero-actions { margin-top: 29px; }
+    .workflow { display: flex; flex-direction: column-reverse; }
+    .workflow-tray { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 23px; }
+    .workflow-card { padding: 19px; }
+    .section { padding-block: 70px; }
+    .section-intro { grid-template-columns: 1fr 1fr; }
+    .process-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .band-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .band-row .button { justify-self: end; }
+    .ink-band { padding-block: 68px; }
+    .service-row { grid-template-columns: 5fr 6fr 24px; gap: 17px; }
+    .service-copy { grid-column: auto; grid-row: auto; }
+  }
+  @media (min-width: 1024px) {
+    .hero { padding-block: 64px 84px; }
+    .workflow-tray { gap: 24px; padding: 30px; }
+    .workflow-card { padding: 24px; }
+    .section { padding-block: 88px; }
+    .workflow-card.reviewed { padding-inline: 26px; }
+    .service-groups { margin-top: 48px; gap: 42px; }
+    .process-list { gap: 24px; margin-top: 38px; }
+    .faq { grid-template-columns: 1fr 2fr; }
+  }
+</style>

@@ -1,0 +1,14 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import ProjectForm from '../../../components/owner/ProjectForm.astro';
+import { getContent } from '../../../lib/server/store';
+const record = await getContent(Astro.locals, Astro.params.id ?? '');
+const project = record && /^\/work\/[^/]+\/$/.test(record.path) ? record : null;
+if (!project) Astro.response.status = 404;
+const title = project?.draft.title ?? 'Project unavailable';
+---
+<OwnerLayout {title} active="Projects">
+  <PageHead {title} back={{ href: Astro.locals.ownerBase + '/projects/', label: 'Projects' }} />
+  {project ? <ProjectForm record={project} /> : <div class="owner-panel owner-empty"><p>This project could not be found.</p></div>}
+</OwnerLayout>

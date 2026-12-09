@@ -1,0 +1,236 @@
+---
+import ContentFields from './ContentFields.astro';
+import LegalFields from './LegalFields.astro';
+import PageCompositionFields from './PageCompositionFields.astro';
+import RevisionHistory from './RevisionHistory.astro';
+import SeoFields from './SeoFields.astro';
+import { designedSections } from '../../data/page-compositions';
+import type { ContentRecord } from '../../lib/server/models';
+import { ownerDate } from '../../lib/owner/view';
+
+interface Props {
+  item?: ContentRecord;
+  saved?: boolean;
+}
+const { item, saved } = Astro.props;
+const base = Astro.locals.ownerBase;
+const draft = item?.draft;
+const isNew = !item;
+const sharedFaq = item?.path === '/faq/';
+const hasDesignedSections = Boolean(item && designedSections(item.path).length);
+const preview = draft && base + '/preview/' + encodeURIComponent(draft.id) + '/';
+const review = draft && base + '/publish/?revision=' + encodeURIComponent(draft.id);
+const publicationState = item?.publishedRevoked ? 'Live revision withdrawn'
+  : item?.draftRevoked ? 'Draft withdrawn'
+    : item?.published?.id === draft?.id ? 'Saved revision is active' : 'Draft changes';
+const approvalState = draft?.approvalStatus === 'approved' ? draft.approval?.previewOnly ? 'Approved for local preview' : 'Approved'
+  : draft?.approvalStatus === 'synthetic' ? 'Local sample'
+    : draft?.approvalStatus === 'withdrawn' ? 'Withdrawn' : 'Awaiting approval';
+---
+<div class="owner-columns owner-columns-editor" data-content-operations data-draft-id={draft?.id} data-published-id={item?.published?.id}
+  data-local-preview={Astro.locals.localPreview ? 'true' : undefined}>
+  <aside class="owner-panel owner-panel-pad owner-editor-outline" aria-label="Section outline">
+    <h3>Section outline</h3>
+    <ul class="owner-outline">
+      <li><a href="#copy">Page copy</a></li>
+      {hasDesignedSections && <li><a href="#design-sections">{sharedFaq ? 'Questions and categories' : 'Designed sections'}</a></li>}
+      {!sharedFaq && <li><a href="#sections">Custom text sections</a></li>}
+      {item?.type === 'legal' && <li><a href="#legal-metadata">Policy details</a></li>}
+      <li><a href="#metadata">Search and sharing</a></li>
+    </ul>
+  </aside>
+  <form
+    class="owner-form"
+    id="owner-content-editor"
+    method="post"
+    data-base={base}
+    data-id={item?.id}
+    data-version={item?.version}
+    data-csrf={Astro.locals.csrfToken}
+  >
+    <ContentFields title={draft?.title} description={draft?.description} body={draft?.body} sections={draft?.sections} newArticle={isNew} showSections={!sharedFaq} />
+    {hasDesignedSections && item && <PageCompositionFields path={item.path} composition={draft?.composition} legacySections={draft?.sections} />}
+    {item?.type === 'legal' && <LegalFields legal={draft?.legal} privacy={item.path === '/privacy/'} />}
+    <SeoFields seo={draft?.seo} path={item?.path} headline={draft?.title} description={draft?.description} published={Boolean(item?.published && !item.publishedRevoked)} />
+    <div class="owner-form-footer">
+      <button type="submit" class="owner-btn owner-primary">Save draft</button>
+      <p class="owner-form-status" data-status role="status" aria-live="polite">{saved ? 'Draft saved.' : ''}</p>
+    </div>
+    <noscript><p>Turn on JavaScript to save this draft.</p></noscript>
+  </form>
+  <aside class="owner-sidebar" aria-label="Draft information">
+    <section class="owner-panel owner-panel-pad">
+      <h3>Draft details</h3>
+      {item && draft ? (
+        <>
+          <dl class="owner-kv">
+            <div><dt>Website route</dt><dd class="owner-mono">{item.path}</dd></div>
+            <div><dt>Version</dt><dd class="owner-mono">{item.version}</dd></div>
+            <div><dt>Last saved</dt><dd>{ownerDate(draft.savedAt)}</dd></div>
+            <div><dt>Approval</dt><dd data-content-approval>{approvalState}</dd></div>
+            <div><dt>Publication</dt><dd data-content-publication>{publicationState}</dd></div>
+          </dl>
+          <div class="owner-form-footer">
+            <a href={preview}>Private preview <span aria-hidden="true">↗</span></a>
+            {!item.draftRevoked && item.published?.id !== draft.id && <a href={review} data-content-review>Review for publication <span aria-hidden="true">→</span></a>}
+          </div>
+        </>
+      ) : <p class="owner-muted">Save the article to create its first private revision.</p>}
+    </section>
+    {item && <RevisionHistory itemId={item.id} allowRecovery />}
+  </aside>
+</div>
+<script>
+  import { ownerError, ownerMutation, setStatus, trackDraft } from '../../lib/owner/client';
+  import { bindPageComposition, collectPageComposition } from '../../lib/owner/page-composer';
+
+  const form = document.querySelector<HTMLFormElement>('#owner-content-editor');
+  if (form) {
+    const status = form.querySelector<HTMLElement>('[data-status]')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const list = form.querySelector<HTMLElement>('[data-section-list]');
+    const template = form.querySelector<HTMLTemplateElement>('[data-section-template]');
+    const add = form.querySelector<HTMLButtonElement>('[data-add-section]');
+    const mutation = ownerMutation<{ id: string }>(form.dataset.csrf ?? '');
+    const draft = trackDraft(form, status);
+    const itemId = form.dataset.id;
+    const composer = form.querySelector<HTMLElement>('[data-page-composition]');
+    const legal = form.querySelector<HTMLElement>('[data-legal-fields]');
+    const seo = form.querySelector<HTMLElement>('[data-seo-fields]')!;
+    let saving = false;
+    if (composer) bindPageComposition(composer, draft.markDirty);
+    const panel = form.closest<HTMLElement>('[data-content-operations]');
+    panel?.addEventListener('nyco:revision-approved', event => {
+      const revisionId = (event as CustomEvent<string>).detail;
+      const state = panel.querySelector<HTMLElement>('[data-content-approval]');
+      if (state && revisionId === panel.dataset.draftId) {
+        state.textContent = panel.dataset.localPreview === 'true' ? 'Approved for local preview' : 'Approved';
+      }
+    });
+    panel?.addEventListener('nyco:revision-withdrawn', event => {
+      const revisionId = (event as CustomEvent<string>).detail;
+      const state = panel.querySelector<HTMLElement>('[data-content-publication]');
+      if (state && revisionId === panel.dataset.publishedId) {
+        state.textContent = 'Live revision withdrawn';
+      }
+      if (revisionId === panel.dataset.draftId) {
+        const approval = panel.querySelector<HTMLElement>('[data-content-approval]');
+        if (approval) approval.textContent = 'Withdrawn';
+        panel.querySelector('[data-content-review]')?.remove();
+        if (state && revisionId !== panel.dataset.publishedId) state.textContent = 'Draft withdrawn';
+      }
+    });
+
+    add?.addEventListener('click', () => {
+      if (!list || !template || list.childElementCount >= 25) return;
+      list.appendChild(template.content.cloneNode(true));
+      list.querySelector<HTMLElement>('[data-content-section]:last-child [data-heading]')?.focus();
+      draft.markDirty();
+    });
+
+    list?.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-remove-section]');
+      if (!button) return;
+      const section = button.closest('[data-content-section]');
+      const next = section?.nextElementSibling?.querySelector<HTMLElement>('input');
+      section?.remove();
+      (next ?? add)?.focus();
+      draft.markDirty();
+    });
+
+    const providers = legal?.querySelector<HTMLElement>('[data-processors]');
+    const processorAdd = legal?.querySelector<HTMLButtonElement>('[data-add-processor]');
+    processorAdd?.addEventListener('click', () => {
+      if (!providers || providers.childElementCount >= 12) return;
+      const template = legal?.querySelector<HTMLTemplateElement>('[data-processor-template]');
+      if (!template) return;
+      providers.appendChild(template.content.cloneNode(true));
+      providers.lastElementChild?.querySelector<HTMLElement>('[data-processor-name]')?.focus();
+      draft.markDirty();
+    });
+    providers?.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest('[data-remove-processor]');
+      if (!button) return;
+      button.closest('[data-processor]')?.remove();
+      processorAdd?.focus();
+      draft.markDirty();
+    });
+
+    const value = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+    function updateSeoPreview() {
+      const data = new FormData(form!);
+      const heading = value(data, 'title') || 'Page heading';
+      const description = value(data, 'description') || 'Page summary';
+      const searchTitle = value(data, 'seoTitle');
+      seo.querySelector<HTMLElement>('[data-search-title]')!.textContent = searchTitle || heading;
+      seo.querySelector<HTMLElement>('[data-search-description]')!.textContent = description;
+      seo.querySelector<HTMLElement>('[data-social-title]')!.textContent = value(data, 'socialTitle') || searchTitle || heading;
+      seo.querySelector<HTMLElement>('[data-social-description]')!.textContent = value(data, 'socialDescription') || description;
+      const image = seo.querySelector<HTMLImageElement>('[data-social-thumbnail]')!;
+      const id = value(data, 'socialImageId');
+      image.hidden = !id;
+      if (id) {
+        const source = '/api/v1/admin/media/' + encodeURIComponent(id) + '/thumb';
+        if (image.getAttribute('src') !== source) image.setAttribute('src', source);
+      } else image.removeAttribute('src');
+    }
+    form.addEventListener('input', updateSeoPreview);
+    form.addEventListener('change', updateSeoPreview);
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving) return;
+      const data = new FormData(form);
+      const sections = [...(list?.querySelectorAll('[data-content-section]') ?? [])].map(section => ({
+        heading: section.querySelector<HTMLInputElement>('[data-heading]')!.value,
+        paragraphs: section.querySelector<HTMLTextAreaElement>('[data-paragraphs]')!.value
+          .split(/\n\s*\n/).map(part => part.trim()).filter(Boolean),
+      }));
+      const base = '/api/v1/admin/content';
+      const savePath = itemId ? base + '/' + encodeURIComponent(itemId) : base;
+      const payload = {
+        title: data.get('title'),
+        description: data.get('description'),
+        body: data.get('body'),
+        sections,
+        ...(composer ? { composition: collectPageComposition(composer) } : {}),
+        ...(legal ? { legal: {
+          effectiveDate: value(data, 'legalEffectiveDate'),
+          contactEmail: value(data, 'legalContactEmail'),
+          ...(legal.dataset.privacy === 'true' ? {
+            ...(value(data, 'legalRetentionDays') ? { retentionDays: Number(value(data, 'legalRetentionDays')) } : {}),
+            retentionPolicyRef: value(data, 'legalRetentionPolicyRef'),
+            processors: [...(providers?.querySelectorAll('[data-processor]') ?? [])].map(row => ({
+              name: row.querySelector<HTMLInputElement>('[data-processor-name]')!.value.trim(),
+              purpose: row.querySelector<HTMLTextAreaElement>('[data-processor-purpose]')!.value.trim(),
+            })).filter(row => row.name || row.purpose),
+          } : {}),
+        } } : {}),
+        seo: {
+          title: value(data, 'seoTitle'),
+          socialTitle: value(data, 'socialTitle'),
+          socialDescription: value(data, 'socialDescription'),
+          socialImageId: value(data, 'socialImageId'),
+          redirects: value(data, 'seoRedirects').split(/\r?\n/).map(path => path.trim()).filter(Boolean),
+        },
+        ...(itemId ? {} : { type: 'article', slug: data.get('slug') }),
+      };
+      const inputs = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button[type="button"]')]
+        .filter(input => !input.disabled);
+      inputs.forEach(input => { input.disabled = true; });
+      saving = true;
+      submit.setAttribute('aria-disabled', 'true');
+      setStatus(status, 'Saving draft…');
+      const result = await mutation(savePath, itemId ? 'PATCH' : 'POST', payload, form.dataset.version);
+      if (result.ok) {
+        draft.clean();
+        location.assign((form.dataset.base ?? '') + '/content/' + encodeURIComponent(result.data.id) + '/?saved=1');
+        return;
+      }
+      setStatus(status, result.fieldErrors?.composition ?? ownerError(result.code, result.unknown), true);
+      saving = false;
+      inputs.forEach(input => { input.disabled = false; });
+      submit.removeAttribute('aria-disabled');
+    });
+  }
+</script>

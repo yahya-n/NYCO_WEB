@@ -1,0 +1,28 @@
+---
+interface Props {
+  base: string;
+  active?: string;
+  publicUrl: string;
+}
+const { base, active, publicUrl } = Astro.props;
+const links = [
+  ['Overview', '/'],
+  ['Content', '/content/'],
+  ['Projects', '/projects/'],
+  ['Media', '/media/'],
+  ['Inquiries', '/inquiries/'],
+  ['Site settings', '/settings/contact/'],
+  ['Access', '/settings/access/'],
+];
+---
+<nav class="owner-nav" aria-label="CMS navigation">
+  {links.map(([label, path]) => (
+    <a href={base + path} aria-current={label === active ? 'page' : undefined}>{label}</a>
+  ))}
+</nav>
+<div class="owner-nav-actions">
+  <a class="owner-external" href={publicUrl}>View site <span aria-hidden="true">↗</span></a>
+  {Astro.locals.localPreview ? (
+    <form method="post" action="/api/local-owner/sign-out"><button class="owner-external owner-signout" type="submit">Sign out</button></form>
+  ) : <a class="owner-external" href="/cdn-cgi/access/logout">Sign out</a>}
+</div>

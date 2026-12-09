@@ -1,0 +1,48 @@
+---
+import type { LegalMetadata } from '../../lib/server/models';
+
+interface Props {
+  legal?: LegalMetadata;
+  privacy: boolean;
+}
+const { legal, privacy } = Astro.props;
+---
+<section class="owner-panel owner-panel-pad owner-form" id="legal-metadata" aria-labelledby="legal-metadata-title" data-legal-fields data-privacy={privacy ? 'true' : undefined}>
+  <h2 id="legal-metadata-title">Policy details</h2>
+  <p class="owner-muted">Complete these details before approving the policy revision.</p>
+  <label class="owner-field"><span class="owner-label">Effective date</span>
+    <input type="date" name="legalEffectiveDate" value={legal?.effectiveDate} />
+  </label>
+  <label class="owner-field"><span class="owner-label">Public policy contact email</span>
+    <input type="email" name="legalContactEmail" maxlength="254" value={legal?.contactEmail} autocomplete="off" />
+  </label>
+  {privacy && <>
+    <label class="owner-field"><span class="owner-label">Inquiry retention in days</span>
+      <input type="number" name="legalRetentionDays" min="1" max="3650" step="1" value={legal?.retentionDays} />
+    </label>
+    <label class="owner-field"><span class="owner-label">Approved retention policy reference</span>
+      <input name="legalRetentionPolicyRef" maxlength="120" value={legal?.retentionPolicyRef} />
+    </label>
+    <fieldset class="owner-field-panel">
+      <legend>Processor disclosures</legend>
+      <p class="owner-muted">Add each service provider and explain what information it helps process.</p>
+      <div class="owner-section-fields" data-processors>
+        {(legal?.processors ?? []).map(processor => <fieldset class="owner-field-panel" data-processor>
+          <legend>Service provider</legend>
+          <label class="owner-field"><span class="owner-label">Provider</span><input data-processor-name maxlength="100" value={processor.name} /></label>
+          <label class="owner-field"><span class="owner-label">Purpose</span><textarea rows="2" data-processor-purpose maxlength="300">{processor.purpose}</textarea></label>
+          <button class="owner-btn" type="button" data-remove-processor>Remove provider</button>
+        </fieldset>)}
+      </div>
+      <template data-processor-template>
+        <fieldset class="owner-field-panel" data-processor>
+          <legend>Service provider</legend>
+          <label class="owner-field"><span class="owner-label">Provider</span><input data-processor-name maxlength="100" /></label>
+          <label class="owner-field"><span class="owner-label">Purpose</span><textarea rows="2" data-processor-purpose maxlength="300"></textarea></label>
+          <button class="owner-btn" type="button" data-remove-processor>Remove provider</button>
+        </fieldset>
+      </template>
+      <button class="owner-btn" type="button" data-add-processor>Add provider</button>
+    </fieldset>
+  </>}
+</section>

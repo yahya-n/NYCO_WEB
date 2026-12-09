@@ -1,0 +1,30 @@
+{
+  "name": "nyco-hallmark-coral",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 migrations apply DISPOSITION_DB --local && node scripts/seed-local.mjs",
+    "recovery:drill": "node scripts/hc10-restore-drill.mjs",
+    "setup:gmail": "node scripts/setup-gmail.mjs",
+    "check": "astro check",
+    "build": "astro build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "14.4.10",
+    "astro": "7.4.13",
+    "jose": "6.3.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "miniflare": "5.20261201.0-beta",
+    "typescript": "6.0.3",
+    "wrangler": "4.171.0"
+  }
+}

@@ -1,0 +1,22 @@
+---
+const { name, size = 20 } = Astro.props as { name: string; size?: number };
+const paths: Record<string, string> = {
+  arrow: 'M4 12h15m-6-6 6 6-6 6',
+  'arrow-right': 'M4 12h15m-6-6 6 6-6 6',
+  'arrow-left': 'M20 12H5m6 6-6-6 6-6',
+  'arrow-up-right': 'M6 18 18 6M8 6h10v10',
+  chevron: 'm6 9 6 6 6-6',
+  check: 'm5 12 4 4L19 6',
+  'check-circle': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM7.5 12l3 3 6-6',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2a17 17 0 0 1 0 20 17 17 0 0 1 0-20Z',
+  bolt: 'm13 2-9 12h7l-1 8 10-12h-7l1-8Z',
+  box: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5m-9 5v10',
+  link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+};
+---
+<svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24"
+  fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <path d={paths[name] ?? paths.arrow} />
+</svg>

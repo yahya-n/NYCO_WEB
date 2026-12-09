@@ -1,0 +1,16 @@
+---
+interface Props {
+  current: 'contact' | 'brand' | 'access' | 'email';
+}
+const { current } = Astro.props;
+const base = Astro.locals.ownerBase + '/settings/';
+const links = [
+  ['contact', 'Contact form'],
+  ['brand', 'Navigation & brand'],
+  ['email', 'Email operations'],
+  ['access', 'Owner access & activity'],
+] as const;
+---
+<nav class="owner-filters" aria-label="Site settings pages">
+  {links.map(([key, label]) => <a href={base + key + '/'} aria-current={key === current ? 'page' : undefined}>{label}</a>)}
+</nav>

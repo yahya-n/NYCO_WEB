@@ -1,0 +1,49 @@
+---
+import OwnerNav from '../components/owner/OwnerNav.astro';
+import '../styles/global.css';
+import '../styles/owner.css';
+
+interface Props {
+  title: string;
+  active?: string;
+  gateway?: boolean;
+}
+const { title, active, gateway = false } = Astro.props;
+const base = Astro.locals.ownerBase ?? '/owner';
+const publicUrl = Astro.locals.publicOrigin ?? 'https://nyco.company/';
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="color-scheme" content="light" />
+    <title>{title} | NYCO CMS</title>
+  </head>
+  <body class:list={['owner', { 'owner-gateway': gateway }]}>
+    <a class="owner-skip" href="#owner-main">Skip to content</a>
+    <header class="owner-header">
+      <div class="owner-wrap owner-header-inner">
+        <a class="owner-brand" href={gateway ? publicUrl : base + '/'} aria-label={gateway ? 'NYCO website' : 'NYCO CMS overview'}>NYCO</a>
+        {!gateway && (
+          <>
+            <div class="owner-desktop-nav"><OwnerNav {base} {active} {publicUrl} /></div>
+            <details class="owner-disclosure">
+              <summary><span aria-hidden="true">☰</span> Menu</summary>
+              <div><OwnerNav {base} {active} {publicUrl} /></div>
+            </details>
+          </>
+        )}
+      </div>
+    </header>
+    <main id="owner-main" class="owner-wrap owner-main" tabindex="-1">
+      {Astro.locals.localPreview && !gateway && (
+        <div class="owner-preview-strip">Local preview · use synthetic content and inquiries</div>
+      )}
+      <slot />
+    </main>
+  </body>
+</html>

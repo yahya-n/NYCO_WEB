@@ -1,0 +1,20 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import { listContent } from '../../../lib/server/store';
+const path = Astro.locals.ownerBase + '/projects/';
+const projects = await listContent(Astro.locals, 'page').then(items => items.filter(item => /^\/work\/[^/]+\/$/.test(item.path))).catch(() => null);
+---
+<OwnerLayout title="Projects" active="Projects">
+  <PageHead title="Projects" description="Build and review the project entries that appear on the Work page.">
+    <a slot="actions" class="owner-btn owner-primary" href={path + 'new/'}>Add Project</a>
+  </PageHead>
+  {!projects ? <LoadError retry={path} /> : projects.length > 0 ? (
+    <div class="owner-panel owner-table-wrap"><table class="owner-table">
+      <caption class="owner-visually-hidden">Project drafts and published projects</caption>
+      <thead><tr><th scope="col">Project</th><th scope="col">Classification</th><th scope="col">Publication</th></tr></thead>
+      <tbody>{projects.map(item => <tr><th scope="row"><a href={path + item.id + '/'}>{item.draft.title}</a></th><td data-label="Classification">{item.draft.project?.kind === 'client' ? 'Client project' : item.draft.project?.kind === 'internal' ? 'Internal project' : 'Demonstration'}</td><td data-label="Publication">{item.publishedRevoked ? 'Withdrawn' : item.published ? 'Published' : item.draft.approval ? 'Approved draft' : 'Draft'}</td></tr>)}</tbody>
+    </table></div>
+  ) : <div class="owner-panel owner-empty"><p>No project drafts yet.</p></div>}
+</OwnerLayout>

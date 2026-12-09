@@ -1,0 +1,83 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Icon from '../components/Icon.astro';
+import PageState from '../components/editorial/PageState.astro';
+import NextStep from '../components/editorial/NextStep.astro';
+import { getPublicPage } from '../lib/server/store';
+import { faqGroupsFromSections, pageComposition } from '../data/page-compositions';
+import '../styles/editorial.css';
+
+export const prerender = false;
+let unavailable = false;
+const page = await getPublicPage(Astro.locals, '/faq/').catch(() => {
+  unavailable = true;
+  return null;
+});
+if (!page) Astro.response.status = unavailable ? 503 : 404;
+if (page) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+
+const sections = pageComposition('/faq/', page?.composition).sections.filter(section => section.visible);
+---
+
+{page ? (
+  <PublicLayout title={page.title} description={page.description}>
+    <header class="wrap ed-hero faq-hero">
+      <h1>{page.title}</h1>
+      {page.body && <p class="ed-lead">{page.body}</p>}
+    </header>
+    {sections.map(section => section.id === 'faq' ? <div class="wrap faq-groups">
+      {(page.composition ? section.groups : faqGroupsFromSections(page.sections)).map(group => ({ ...group,
+        items: group.items.filter(item => !item.references || item.references.includes('/faq/')),
+      })).filter(group => group.items.length > 0).map(({ title, description, items }, groupIndex) => (
+        <section class="faq-group" aria-labelledby={`faq-group-${groupIndex + 1}`}>
+          <div class="faq-group-intro">
+            <h2 id={`faq-group-${groupIndex + 1}`}>{title}</h2>
+            {description && <p>{description}</p>}
+          </div>
+          {items.length > 0 && <div class="faq-items">
+            {items.map(({ title, description }, questionIndex) => (
+              <details open={groupIndex === 0 && questionIndex === 0}>
+                <summary><span>{title}</span><Icon name="chevron" size={20} /></summary>
+                <p>{description}</p>
+              </details>
+            ))}
+          </div>}
+        </section>
+      ))}
+    </div> : section.id === 'closing' ? <NextStep boxed title={section.heading} description={section.description} buttons={section.buttons} /> : null)}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .faq-hero { border-bottom: 1px solid var(--line); }
+  .faq-groups {
+    display: grid;
+    gap: clamp(3rem, 6.5vw, 6rem);
+    padding-block: clamp(3rem, 6vw, 5rem) clamp(3rem, 6vw, 5.5rem);
+  }
+  .faq-group { display: grid; gap: 1.25rem; }
+  .faq-group-intro h2 { font-size: clamp(1.35rem, 2.3vw, 1.75rem); font-weight: 500; line-height: 1.25; }
+  .faq-group-intro p { max-width: 37ch; margin-top: .5rem; color: var(--muted); font-size: .9375rem; }
+  .faq-items { border-top: 1px solid var(--line); min-width: 0; }
+  .faq-items details { border-bottom: 1px solid var(--line); }
+  .faq-items summary {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: clamp(1rem, 2.2vw, 1.5rem) 0;
+    cursor: pointer;
+    font-size: clamp(1.1rem, 2vw, 1.375rem);
+    font-weight: 500;
+    line-height: 1.35;
+    list-style: none;
+  }
+  .faq-items summary::-webkit-details-marker { display: none; }
+  .faq-items summary:hover { color: var(--coral); }
+  .faq-items summary :global(svg) { flex: 0 0 auto; margin-top: .2rem; }
+  .faq-items details[open] summary :global(svg) { transform: rotate(180deg); }
+  .faq-items details p { max-width: 66ch; padding: 0 1.75rem 1.5rem 0; color: var(--muted); line-height: 1.65; white-space: pre-line; }
+  @media (min-width: 768px) {
+    .faq-group { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(1.25rem, 3vw, 2.5rem); }
+  }
+</style>

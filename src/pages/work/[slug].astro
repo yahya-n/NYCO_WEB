@@ -1,0 +1,103 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import WorkWorkflow from '../../components/editorial/WorkWorkflow.astro';
+import { selectWorkRelease } from '../../data/work-fixture';
+import { listPublicPages } from '../../lib/server/store';
+import { mediaUrl, presentationMedia } from '../../lib/server/media';
+import { serviceCatalog } from '../../lib/server/models';
+import '../../styles/editorial.css';
+import '../../styles/work.css';
+
+export const prerender = false;
+
+let unavailable = false;
+const pages = await listPublicPages(Astro.locals).catch(() => {
+  unavailable = true;
+  return [];
+});
+const work = selectWorkRelease(pages);
+const slug = Astro.params.slug;
+const target = pages.find(page => page.project && page.path === `/work/${slug}/`);
+const project = target?.project;
+const example = work?.example.path === `/work/${slug}/` ? work.example : null;
+const publicPage = target ?? example;
+const galleryIds = project?.showMedia ? [...new Set([project.coverId, ...project.galleryIds].filter(Boolean))] : [];
+const galleryAssets = await presentationMedia(Astro.locals, galleryIds).catch(() => new Map());
+const gallery = galleryIds.flatMap(id => galleryAssets.has(id) ? [galleryAssets.get(id)!] : []);
+if (publicPage) Astro.response.headers.set('X-NYCO-Release', String(publicPage.releaseGeneration));
+else Astro.response.status = unavailable ? 503 : 404;
+---
+
+{target && project ? (
+  <PublicLayout title={target.title} description={target.description}>
+    <article class="wrap work-article">
+      <nav class="ed-crumb" aria-label="Breadcrumb"><a href="/work/">Work</a><span aria-hidden="true">/</span><span aria-current="page">{target.title}</span></nav>
+      <header class="work-article-head">
+        <div><h1>{target.title}</h1><p class="work-label">{project.kind === 'demo' ? 'Demonstration' : project.kind === 'internal' ? 'Internal project' : 'Client project'}{project.showClient && project.clientName ? ` · ${project.clientName}` : ''}</p></div>
+        <p class="ed-lead">{target.description}</p>
+      </header>
+      {gallery.length > 0 && <div class="project-gallery">{gallery.map(asset => (
+        <figure><img src={mediaUrl(Astro.locals, asset.id)} alt={asset.alt} width={asset.width} height={asset.height} loading="lazy" />{asset.caption && <figcaption>{asset.caption}</figcaption>}</figure>
+      ))}</div>}
+      <div class="work-analysis">
+        {([['Challenge', project.challenge], ['Solution', project.solution], ['NYCO’s role', project.role], ['Verified results', project.showResults ? project.results : '']] as const)
+          .filter(([, copy]) => copy).map(([heading, copy]) => <section class="work-analysis-row"><h2>{heading}</h2><p class="project-copy">{copy}</p></section>)}
+        {target.sections.map(({ heading, paragraphs }) => <section class="work-analysis-row"><h2>{heading}</h2><div>{paragraphs.map(copy => <p>{copy}</p>)}</div></section>)}
+      </div>
+      <div class="work-article-actions">
+        <nav aria-label="Related services">
+          {[...new Set([project.service, ...project.relatedServices])].map(code => {
+            const service = serviceCatalog.find(item => item.code === code);
+            return service && <a class="work-link" href={`/services/${service.code}/`}>{service.label}</a>;
+          })}
+          {project.liveUrl && <a class="work-link" href={project.liveUrl}>Open project website <span aria-hidden="true">↗</span></a>}
+        </nav>
+        <a class="button primary" href={`/contact/?service=${project.service}`}>Start a project</a>
+      </div>
+    </article>
+  </PublicLayout>
+) : work && example ? (
+  <PublicLayout title={work.example.title} description={work.example.description}>
+    <article class="wrap work-article">
+      <nav class="ed-crumb" aria-label="Breadcrumb">
+        <a href={work.index.path}>Work</a><span aria-hidden="true">/</span><span aria-current="page">{work.example.title}</span>
+      </nav>
+      <header class="work-article-head">
+        <div>
+          <h1>{work.example.title}</h1>
+          <p class="work-label">Illustrative example</p>
+        </div>
+        <p class="ed-lead">{work.example.body || work.example.description}</p>
+      </header>
+      <WorkWorkflow />
+      <div class="work-analysis">
+        {work.example.sections.map(({ heading, paragraphs }) => (
+          <section class="work-analysis-row">
+            <h2>{heading}</h2>
+            <div>
+              {heading === 'Measures to track after launch'
+                ? <ul>{paragraphs.map(paragraph => <li>{paragraph}</li>)}</ul>
+                : paragraphs.map(paragraph => <p>{paragraph}</p>)}
+            </div>
+          </section>
+        ))}
+      </div>
+      <div class="work-article-actions">
+        <nav aria-label="Related services">
+          <a class="work-link" href="/services/software-products/">Custom software and web apps</a>
+          <a class="work-link" href="/services/automation-ai/">Business process automation</a>
+        </nav>
+        <a class="button primary" href="/contact/?service=automation-ai">Start a project</a>
+      </div>
+    </article>
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .project-gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 320px),1fr)); gap: 20px; margin-block: 24px; }
+  .project-gallery figure { margin: 0; }
+  .project-gallery figcaption { margin-top: 8px; color: var(--muted); }
+  .project-gallery img { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .project-copy { white-space: pre-line; }
+</style>

@@ -1,0 +1,95 @@
+---
+interface Props {
+  compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
+const preview = [
+  {
+    phase: 'Request slip', reference: 'REQ-408',
+    fields: [
+      { label: 'Source', value: 'Service inquiry form' },
+      { label: 'Scope', value: 'Site inspection and estimate' },
+      { label: 'Preferred window', value: 'Tuesday morning' },
+    ],
+  },
+  {
+    phase: 'Quote summary', reference: 'EST-112',
+    fields: [
+      { label: 'Scope', value: 'Inspection and service plan' },
+      { label: 'Checked by', value: 'Operations lead' },
+      { label: 'Decision', value: 'Customer approved estimate' },
+    ],
+  },
+  {
+    phase: 'Job ticket', reference: 'Booked',
+    fields: [
+      { label: 'Assigned crew', value: 'Field team' },
+      { label: 'Dispatch window', value: 'Tuesday morning' },
+      { label: 'Calendar', value: 'Schedule updated' },
+    ],
+  },
+];
+const workflow = [
+  {
+    phase: 'Intake', title: 'Incoming quote request',
+    fields: [
+      { label: 'Source', value: 'Service inquiry form' },
+      { label: 'Requested scope', value: 'Site inspection and estimate' },
+      { label: 'Status', value: 'Logged' },
+    ],
+  },
+  {
+    phase: 'Draft', title: 'Editable draft summary',
+    fields: [{ label: 'Prepared record', value: 'Scope, site address, and contact details' }],
+    flag: 'Site access hours not provided',
+  },
+  {
+    phase: 'Review', title: 'Owner approval',
+    fields: [
+      { label: 'Verification', value: 'Staff confirm missing details before sending the quote' },
+      { label: 'Customer decision', value: 'Estimate approved' },
+    ],
+  },
+  {
+    phase: 'Dispatch', title: 'Scheduled job',
+    fields: [
+      { label: 'Dispatch', value: 'Assigned to the field crew' },
+      { label: 'Calendar slot', value: 'Confirmed on the schedule' },
+      { label: 'Status', value: 'Booked' },
+    ],
+  },
+];
+---
+
+{compact ? (
+  <ol class="work-preview" aria-label="Illustrative workflow preview" role="list">
+    {preview.map(({ phase, reference, fields }, index) => (
+      <li>
+        <div class="work-preview-top">
+          <h3><span class="mono" aria-hidden="true">{String(index + 1).padStart(2, '0')}.</span> {phase}</h3>
+          <span class:list={['mono', { 'work-status': index === 2 }]}>{reference}</span>
+        </div>
+        <dl>
+          {fields.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      </li>
+    ))}
+  </ol>
+) : (
+  <ol class="work-stages" aria-label="Quote-to-job workflow" role="list">
+    {workflow.map(({ phase, title, fields, flag }, index) => (
+      <li>
+        <div class="work-stage-top">
+          <span class="mono" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+          <p>{phase}</p>
+        </div>
+        <h2>{title}</h2>
+        <dl>
+          {fields.map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {flag && <div class="work-flag"><strong>Flagged for review</strong><p>{flag}</p></div>}
+      </li>
+    ))}
+  </ol>
+)}

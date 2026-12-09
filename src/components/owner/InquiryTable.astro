@@ -1,0 +1,32 @@
+---
+import { inquiryStatuses, ownerDate } from '../../lib/owner/view';
+import type { InquiryRecord } from '../../lib/server/store';
+
+interface Props {
+  records: InquiryRecord[];
+  currentId?: string;
+}
+const { records, currentId } = Astro.props;
+const base = Astro.locals.ownerBase;
+const statusLabels = Object.fromEntries(inquiryStatuses);
+---
+<div class="owner-panel owner-table-wrap">
+  {records.length ? (
+    <table class="owner-table">
+      <caption class="owner-visually-hidden">Website inquiries</caption>
+      <thead><tr><th scope="col">Inquiry</th><th scope="col">Received</th><th scope="col">Status</th></tr></thead>
+      <tbody>{records.map(inquiry => (
+        <tr class:list={[{ 'owner-inquiry-selected': inquiry.id === currentId }]}>
+          <th scope="row">
+            <a href={base + '/inquiries/' + encodeURIComponent(inquiry.id) + '/'} aria-current={inquiry.id === currentId ? 'page' : undefined}>{inquiry.serviceLabel}</a>
+            <span class="owner-subline">{inquiry.name}{inquiry.company ? ' · ' + inquiry.company : ''}</span>
+          </th>
+          <td data-label="Received"><time class="owner-mono" datetime={inquiry.createdAt}>{ownerDate(inquiry.createdAt)}</time></td>
+          <td data-label="Status"><span class="owner-badge" data-state={inquiry.status}>{statusLabels[inquiry.status]}</span></td>
+        </tr>
+      ))}</tbody>
+    </table>
+  ) : (
+    <div class="owner-empty"><h2>No inquiries</h2><p>No submissions match this view.</p></div>
+  )}
+</div>

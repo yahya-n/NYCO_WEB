@@ -1,0 +1,266 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import { getLiveGeneration, getPublicForm, getRevision, listContent } from '../../../lib/server/store';
+import { contentTypes, ownerDate } from '../../../lib/owner/view';
+
+const locals = Astro.locals;
+const base = locals.ownerBase;
+const recoveryId = Astro.url.searchParams.get('recovery');
+const selected = recoveryId ?? Astro.url.searchParams.get('revision');
+const result = await Promise.all([
+  listContent(locals),
+  getLiveGeneration(locals),
+  getPublicForm(locals),
+  recoveryId ? getRevision(locals, recoveryId) : Promise.resolve(null),
+]).catch(() => null);
+const [items, generation, liveForm, recovered] = result ?? [[], null, null, null];
+const recoveryItem = recovered && recovered.type !== 'form_settings'
+  ? items.find(item => item.path === recovered.path && item.draft.id !== recovered.id && item.published?.id !== recovered.id)
+  : null;
+const recovery = Boolean(recoveryId && recoveryItem && recovered);
+const drafts = recoveryItem && recovered ? [{ ...recoveryItem, draft: recovered }] : recoveryId ? [] : items.filter(item => (
+  !item.draftRevoked && (item.published?.id !== item.draft.id || (item.id === 'contact-form' && item.draft.config?.enabled === true && !liveForm?.enabled))
+));
+const title = recoveryId ? 'Review recovery publication' : 'Publish review';
+const activeSelection = !selected || drafts.some(item => item.draft.id === selected);
+const initialFormSelected = drafts.some(item => item.id === 'contact-form' && item.draft.id === selected);
+---
+<OwnerLayout {title} active="Content">
+  <PageHead {title} description={recovery ? 'Review this historical revision as a new publication.' : 'Approve saved revisions in their editors, then review and activate a release.'} back={{ href: base + '/content/', label: 'Content library' }} />
+  {!result ? <LoadError /> : !drafts.length ? (
+    <div class="owner-panel owner-empty">
+      <h2>{recoveryId ? 'Revision unavailable for recovery' : 'No changes ready for review'}</h2>
+      <p>{recoveryId ? 'Open the revision history to pick an eligible earlier version.' : 'Save a draft in the content library or in Contact form settings to prepare a release.'}</p>
+      <a href={base + '/content/'}>Open content library <span aria-hidden="true">→</span></a>
+    </div>
+  ) : (
+    <>
+      {!activeSelection && <p class="owner-error-box">The requested revision has already been activated or replaced by a newer draft. Select a current draft below.</p>}
+      <div class="owner-columns">
+        <section class="owner-panel owner-panel-pad" aria-labelledby="candidate-title">
+          <h2 id="candidate-title">Proposed changes</h2>
+          <form id="owner-release-review" method="post" class="owner-form" data-csrf={locals.csrfToken} data-origin={locals.publicOrigin} data-verify={locals.localPreview ? 'local' : undefined}>
+            <div class="owner-publish-list">
+              {drafts.map(item => (
+                <div class="owner-publish-option">
+                  <label class="owner-check">
+                    <input type="checkbox" name="revision" value={item.draft.id} checked={selected === item.draft.id} data-form={item.id === 'contact-form' ? 'yes' : undefined} data-reopen={item.id === 'contact-form' && item.draft.config?.enabled === true && !liveForm?.enabled ? 'yes' : undefined} />
+                    <span><strong>{item.draft.title}</strong><small>{contentTypes[item.type] ?? item.type} · {item.type === 'form_settings' ? '/contact/' : item.path} · saved {ownerDate(item.draft.savedAt)}</small>
+                      <small>{item.draft.approvalStatus === 'approved' ? item.draft.approval?.previewOnly ? 'Approved for local preview' : 'Approved' : item.draft.approvalStatus === 'synthetic' ? 'Local preview fixture' : item.draft.approvalStatus === 'withdrawn' ? 'Withdrawn' : 'Approval needed'}</small>
+                    </span>
+                  </label>
+                  <div>
+                    <a href={base + '/preview/' + encodeURIComponent(item.draft.id) + '/'}>Preview<span class="owner-visually-hidden"> {item.draft.title}</span></a>
+                    {item.draft.approvalStatus === 'unreviewed' && <p><a href={base + (item.type === 'form_settings' ? '/settings/contact/' : '/content/' + encodeURIComponent(item.id) + '/') + '?approve=' + encodeURIComponent(item.draft.id) + '#revision-history'}>Open revision approval<span class="owner-visually-hidden"> for {item.draft.title}</span></a></p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <label class="owner-check" data-fallback-row hidden={!initialFormSelected}><input type="checkbox" data-fallback /> I verified that the public fallback email can receive inquiries and completed the applicable form and inbox checks.</label>
+            <div class="owner-form-footer"><button class="owner-btn owner-primary" type="submit" data-review-button>Review selected changes</button></div>
+            <noscript><p>Turn on JavaScript to review the release.</p></noscript>
+          </form>
+        </section>
+        <aside class="owner-panel owner-panel-pad" aria-labelledby="review-title">
+          <h2 id="review-title">Pre-publish checks</h2>
+          <p class="owner-muted">Active generation <span class="owner-mono">{generation ?? 'unavailable'}</span></p>
+          <p data-review-status role="status" aria-live="polite">Select the revisions you want to review.</p>
+          <ul class="owner-blockers" data-blockers hidden></ul>
+          <section data-review-items hidden>
+            <h3>Reviewed routes</h3>
+            <ul class="owner-outline" data-review-routes></ul>
+          </section>
+          <button class="owner-btn owner-primary" type="button" hidden data-open-publish>Continue to confirmation <span aria-hidden="true">→</span></button>
+          <div data-release-result hidden>
+            <p data-publish-status role="status" aria-live="polite"></p>
+            <ul class="owner-outline" data-public-links></ul>
+            <a href={base + '/publish/'}>Refresh publish review <span aria-hidden="true">→</span></a>
+          </div>
+        </aside>
+      </div>
+      <dialog class="owner-confirm" aria-labelledby="publish-title" data-publish-confirm>
+        <h2 id="publish-title">Activate these revisions?</h2>
+        <p>Activation makes the selected release visible on the website.</p>
+        <label class="owner-check"><input type="checkbox" data-approval /> I confirm this release should activate now.</label>
+        <div class="owner-actions">
+          <form method="dialog"><button type="submit" class="owner-btn" autofocus>Cancel</button></form>
+          <button class="owner-btn owner-primary" type="button" data-activate>Activate release</button>
+        </div>
+        <p class="owner-form-status" data-confirm-status role="status"></p>
+      </dialog>
+    </>
+  )}
+</OwnerLayout>
+<script>
+  import { ownerError, ownerMutation, setStatus } from '../../../lib/owner/client';
+
+  type Review = {
+    checksum: string;
+    generation: number;
+    revisionIds: string[];
+    changes: { id: string; path: string; title: string; type: string }[];
+    blockers: string[];
+  };
+  type ReviewedCandidate = Review & { confirmFallback: boolean; reopen: boolean };
+  type Activation = { generation: number; checksum: string; status: string };
+
+  const form = document.querySelector<HTMLFormElement>('#owner-release-review');
+  if (form) {
+    const reviewButton = form.querySelector<HTMLButtonElement>('[data-review-button]')!;
+    const status = document.querySelector<HTMLElement>('[data-review-status]')!;
+    const blockers = document.querySelector<HTMLUListElement>('[data-blockers]')!;
+    const reviewed = document.querySelector<HTMLElement>('[data-review-items]')!;
+    const routes = document.querySelector<HTMLUListElement>('[data-review-routes]')!;
+    const openConfirmation = document.querySelector<HTMLButtonElement>('[data-open-publish]')!;
+    const dialog = document.querySelector<HTMLDialogElement>('[data-publish-confirm]')!;
+    const approval = dialog.querySelector<HTMLInputElement>('[data-approval]')!;
+    const fallbackRow = form.querySelector<HTMLElement>('[data-fallback-row]')!;
+    const fallback = form.querySelector<HTMLInputElement>('[data-fallback]')!;
+    const activate = dialog.querySelector<HTMLButtonElement>('[data-activate]')!;
+    const confirmStatus = dialog.querySelector<HTMLElement>('[data-confirm-status]')!;
+    const resultBox = document.querySelector<HTMLElement>('[data-release-result]')!;
+    const publishStatus = document.querySelector<HTMLElement>('[data-publish-status]')!;
+    const publicLinks = document.querySelector<HTMLUListElement>('[data-public-links]')!;
+    const publishMutation = ownerMutation<Activation>(form.dataset.csrf ?? '');
+    const publicOrigin = form.dataset.origin ?? location.origin;
+    let candidate: ReviewedCandidate | undefined;
+    let busy = false;
+
+    function resetReview() {
+      candidate = undefined;
+      openConfirmation.hidden = true;
+      reviewed.hidden = true;
+      blockers.hidden = true;
+    }
+
+    function renderList(target: HTMLUListElement, values: string[]) {
+      target.replaceChildren(...values.map(value => {
+        const element = document.createElement('li');
+        element.textContent = value;
+        return element;
+      }));
+    }
+
+    form.addEventListener('change', () => {
+      if (busy) return;
+      fallbackRow.hidden = !form.querySelector('[data-form="yes"]:checked');
+      if (fallbackRow.hidden) fallback.checked = false;
+      resetReview();
+      setStatus(status, 'Selection changed. Review the selected revisions again.');
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy) return;
+      resetReview();
+      const revisionIds = new FormData(form).getAll('revision');
+      if (!revisionIds.length) {
+        setStatus(status, 'Select at least one saved revision.', true);
+        form.querySelector<HTMLElement>('input')?.focus();
+        return;
+      }
+      const includesForm = !fallbackRow.hidden;
+      if (includesForm && !fallback.checked) {
+        setStatus(status, 'Confirm the Contact form checks before requesting review.', true);
+        fallback.focus();
+        return;
+      }
+      const confirmFallback = includesForm && fallback.checked;
+      const reopen = Boolean(form.querySelector('[data-reopen="yes"]:checked'));
+      busy = true;
+      const choices = [...form.querySelectorAll<HTMLInputElement>('input[name="revision"]')];
+      choices.forEach(choice => { choice.disabled = true; });
+      fallback.disabled = true;
+      reviewButton.setAttribute('aria-disabled', 'true');
+      setStatus(status, 'Checking the selected revisions…');
+      const reviewMutation = ownerMutation<Review>(form.dataset.csrf ?? '');
+      const result = await reviewMutation('/api/v1/admin/release-review', 'POST', { revisionIds, confirmFallback, reopen });
+      busy = false;
+      choices.forEach(choice => { choice.disabled = false; });
+      fallback.disabled = false;
+      reviewButton.removeAttribute('aria-disabled');
+      if (!result.ok) {
+        setStatus(status, result.unknown ? 'The review could not finish. Try reviewing the selected revisions again.' : ownerError(result.code), true);
+        return;
+      }
+      candidate = { ...result.data, confirmFallback, reopen };
+      renderList(routes, candidate.changes.map(change => change.title + ' · ' + (change.type === 'form_settings' ? '/contact/' : change.path)));
+      reviewed.hidden = false;
+      if (candidate.blockers.length) {
+        renderList(blockers, candidate.blockers);
+        blockers.hidden = false;
+        setStatus(status, 'Resolve these checks before activation.', true);
+      } else {
+        setStatus(status, 'Selected revisions are ready for confirmation.');
+        openConfirmation.hidden = false;
+      }
+    });
+
+    openConfirmation.addEventListener('click', () => {
+      if (!candidate || busy) return;
+      dialog.showModal();
+    });
+
+    activate.addEventListener('click', async () => {
+      if (busy || !candidate) return;
+      if (!approval.checked) {
+        setStatus(confirmStatus, 'Confirm activation before continuing.', true);
+        approval.focus();
+        return;
+      }
+      busy = true;
+      activate.setAttribute('aria-disabled', 'true');
+      setStatus(confirmStatus, 'Activating the release…');
+      const { checksum, generation, revisionIds, changes, confirmFallback, reopen } = candidate;
+      const result = await publishMutation('/api/v1/admin/releases', 'POST', {
+        checksum, generation, revisionIds, ...(confirmFallback ? { confirmFallback: true } : {}), ...(reopen ? { reopen: true } : {}),
+      });
+      busy = false;
+      activate.removeAttribute('aria-disabled');
+      if (!result.ok) {
+        const issues = Object.values(result.fieldErrors ?? {});
+        setStatus(confirmStatus, issues.length ? issues.join(' ') : ownerError(result.code, result.unknown), true);
+        return;
+      }
+      resetReview();
+      dialog.close();
+      resultBox.tabIndex = -1;
+      reviewButton.disabled = true;
+      fallback.disabled = true;
+      form.querySelectorAll<HTMLInputElement>('input[name="revision"]').forEach(input => { input.disabled = true; });
+      setStatus(status, '');
+      resultBox.hidden = false;
+      setStatus(publishStatus, 'Activated generation ' + result.data.generation + '. Public readback pending.');
+      resultBox.focus();
+      const paths = new Set(changes.map(change => change.type === 'form_settings' ? '/contact/' : change.path));
+      if (changes.some(change => change.type === 'article')) paths.add('/insights/');
+      const urls = [...paths].flatMap(path => {
+        if (!path.startsWith('/') || path.startsWith('//')) return [];
+        const url = new URL(path, publicOrigin);
+        return url.origin === publicOrigin ? [url] : [];
+      });
+      publicLinks.replaceChildren(...urls.map(url => {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = 'View ' + url.pathname;
+        item.append(link);
+        return item;
+      }));
+      if (form.dataset.verify === 'local' && publicOrigin === location.origin && urls.length === paths.size && urls.length > 0) {
+        const expected = String(result.data.generation);
+        const readback = await Promise.allSettled(urls.map(async url => {
+          const publicPage = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000) });
+          return publicPage.ok && publicPage.headers.get('X-NYCO-Release') === expected;
+        }));
+        if (readback.every(route => route.status === 'fulfilled' && route.value)) {
+          setStatus(publishStatus, 'Live verified · local generation ' + expected + '.');
+        } else {
+          setStatus(publishStatus, 'Activated generation ' + expected + '. Public readback did not confirm every changed route.', true);
+        }
+      }
+    });
+  }
+</script>

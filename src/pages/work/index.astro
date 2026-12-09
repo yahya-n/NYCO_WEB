@@ -1,0 +1,68 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import NextStep from '../../components/editorial/NextStep.astro';
+import StructuredSections from '../../components/editorial/StructuredSections.astro';
+import WorkWorkflow from '../../components/editorial/WorkWorkflow.astro';
+import { publishedProjects, selectWorkRelease } from '../../data/work-fixture';
+import { listPublicPages } from '../../lib/server/store';
+import { mediaUrl, presentationMedia } from '../../lib/server/media';
+import '../../styles/editorial.css';
+import '../../styles/work.css';
+
+export const prerender = false;
+
+let unavailable = false;
+const pages = await listPublicPages(Astro.locals).catch(() => {
+  unavailable = true;
+  return [];
+});
+const work = selectWorkRelease(pages);
+const projects = publishedProjects(pages);
+const index = pages.find(page => page.path === '/work/');
+const covers = await presentationMedia(Astro.locals, projects.flatMap(page => page.project?.showMedia && page.project.coverId ? [page.project.coverId] : [])).catch(() => new Map());
+const showExample = Boolean(work && !projects.some(project => project.path === work.example.path));
+if (work || projects.length) Astro.response.headers.set('X-NYCO-Release', String(index?.releaseGeneration ?? projects[0].releaseGeneration));
+else Astro.response.status = unavailable ? 503 : 404;
+---
+
+{work || projects.length ? (
+  <PublicLayout title={index?.title ?? 'Work'} description={index?.description ?? 'Projects from NYCO.'}>
+    <section class="wrap work-hero">
+      <h1>{index?.title ?? 'Work'}</h1>
+      <p class="ed-lead">{index?.body || index?.description || 'Selected websites, software, and automation projects.'}</p>
+    </section>
+    {projects.length > 0 && <div class="wrap project-list">
+      {projects.map(page => {
+        const project = page.project!;
+        const cover = project.showMedia ? covers.get(project.coverId) : null;
+        return <article class="ed-card project-card">
+          {cover && <img src={mediaUrl(Astro.locals, cover.id, 'thumb')} alt={cover.alt} width={cover.thumbnailWidth} height={cover.thumbnailHeight} loading="lazy" />}
+          <p class="work-label">{project.kind === 'demo' ? 'Demonstration' : project.kind === 'internal' ? 'Internal project' : 'Client project'}</p>
+          <h2><a href={page.path}>{page.title}</a></h2>
+          <p>{page.description}</p>
+          <a class="work-link" href={page.path}>View project <span aria-hidden="true">→</span></a>
+        </article>;
+      })}
+    </div>}
+    {showExample && work && <article class="wrap work-feature">
+      <div class="work-feature-detail">
+        <h2>{work.example.title}</h2>
+        <p class="work-label">Illustrative example</p>
+        <p class="work-description">{work.example.description}</p>
+        <a class="work-link" href={work.example.path}>View workflow breakdown <span aria-hidden="true">→</span></a>
+      </div>
+      <WorkWorkflow compact />
+    </article>}
+    <StructuredSections sections={index?.sections ?? []} />
+    <NextStep boxed title="Bring an example of your current workflow"
+      description="Share a spreadsheet, paper form, or manual step you want to simplify. We can help you define a useful next step." />
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .project-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 315px),1fr)); gap: 24px; }
+  .project-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: var(--low); margin-bottom: 14px; border-radius: 5px; }
+  .project-card h2 { font-size: 1.5rem; margin-block: 8px; }
+  .project-card .work-link { margin-top: 14px; }
+</style>

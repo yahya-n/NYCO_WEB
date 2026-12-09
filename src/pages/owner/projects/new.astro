@@ -1,0 +1,9 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import ProjectForm from '../../../components/owner/ProjectForm.astro';
+---
+<OwnerLayout title="Add Project" active="Projects">
+  <PageHead title="Add Project" back={{ href: Astro.locals.ownerBase + '/projects/', label: 'Projects' }} />
+  <ProjectForm />
+</OwnerLayout>

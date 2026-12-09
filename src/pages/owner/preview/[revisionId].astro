@@ -1,0 +1,47 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import { getRevision } from '../../../lib/server/store';
+import { ownerDate } from '../../../lib/owner/view';
+
+const locals = Astro.locals;
+let unavailable = false;
+const revision = await getRevision(locals, Astro.params.revisionId ?? '').catch(() => { unavailable = true; return null; });
+if (!revision && !unavailable) Astro.response.status = 404;
+const base = locals.ownerBase;
+const narrow = Astro.url.searchParams.get('width') === 'narrow';
+const previewPath = revision ? base + '/preview/' + encodeURIComponent(revision.id) + '/' : '';
+const framePath = previewPath + 'render/';
+const config = revision?.type === 'form_settings';
+const project = Boolean(revision?.project);
+const brand = Boolean(revision?.brand);
+const returnPage = config ? '/settings/contact/' : project ? '/projects/' : brand ? '/settings/brand/' : '/content/';
+const returnLabel = config ? 'Contact form settings' : project ? 'Projects' : brand ? 'Navigation & brand' : 'Content library';
+---
+<OwnerLayout title="Private preview" active={config ? 'Site settings' : project ? 'Projects' : 'Content'}>
+  <PageHead title="Private preview" description="See the saved revision in the public page layout." back={{ href: base + returnPage, label: returnLabel }}>
+    {revision && <a slot="actions" class="owner-btn owner-primary" href={base + '/publish/?revision=' + encodeURIComponent(revision.id)}>Review publication</a>}
+  </PageHead>
+  {unavailable ? <LoadError /> : revision ? (
+    <>
+      <div class="owner-section-head">
+        <p class="owner-mono">Saved {ownerDate(revision.savedAt)} · {config ? '/contact/' : revision.project ? `/work/${revision.project.slug}/` : revision.path}</p>
+        <nav class="owner-preview-width owner-actions" aria-label="Preview width">
+          <a class:list={['owner-btn', { 'owner-primary': !narrow }]} aria-current={!narrow ? 'page' : undefined} href={previewPath}>Wide view</a>
+          <a class:list={['owner-btn', { 'owner-primary': narrow }]} aria-current={narrow ? 'page' : undefined} href={previewPath + '?width=narrow'}>Narrow view</a>
+          <a class="owner-btn" href={framePath} target="_blank" rel="noopener">Open full preview <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+      <div class="owner-panel preview-frame" data-width={narrow ? 'narrow' : 'wide'}>
+        <iframe src={framePath} title={`Private page preview for ${revision.title}`} referrerpolicy="no-referrer" sandbox="allow-same-origin"></iframe>
+      </div>
+    </>
+  ) : <div class="owner-panel owner-empty"><h2>Revision not found</h2><p>Open the editor to find the latest draft.</p></div>}
+</OwnerLayout>
+
+<style>
+  .preview-frame { width: 100%; overflow: hidden; margin-inline: auto; background: var(--owner-cotton); }
+  .preview-frame[data-width="narrow"] { max-width: 390px; }
+  .preview-frame iframe { display: block; width: 100%; height: min(860px, 78vh); min-height: 360px; border: 0; }
+</style>

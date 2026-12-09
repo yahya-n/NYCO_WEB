@@ -1,0 +1,73 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import NextStep from '../../components/editorial/NextStep.astro';
+import StructuredSections from '../../components/editorial/StructuredSections.astro';
+import { pageComposition } from '../../data/page-compositions';
+import { getPublicPage } from '../../lib/server/store';
+import '../../styles/editorial.css';
+
+export const prerender = false;
+
+let unavailable = false;
+const page = await getPublicPage(Astro.locals, '/services/').catch(() => {
+  unavailable = true;
+  return null;
+});
+if (!page) Astro.response.status = unavailable ? 503 : 404;
+if (page && !Astro.locals.previewFrame) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+
+const design = pageComposition('/services/', page?.composition).sections.filter(section => section.visible);
+const groups = design.find(section => section.id === 'services')?.groups ?? [];
+const anchors = new Set(groups.flatMap(group => [group.anchor, ...group.items.map(item => item.anchor)]).filter(Boolean));
+---
+
+{page ? (
+  <PublicLayout title={page.title} description={page.description}>
+    {design.map(section => {
+      if (section.id === 'hero') return <section class="wrap ed-hero ed-directory-hero">
+        <h1>{page.title}</h1>
+        <p class="ed-lead">{page.body || page.description}</p>
+      </section>;
+      if (section.id === 'choices') {
+        const items = section.items.filter(item => item.href && (!item.href.startsWith('#') || anchors.has(item.href.slice(1))));
+        return items.length > 0 && <nav class="wrap directory-choices" aria-label="Find a service">
+          <ul class="ed-chooser">
+            {items.map(item => <li><a href={item.href}><strong>{item.title} <span aria-hidden="true">↘</span></strong><span>{item.description}</span></a></li>)}
+          </ul>
+        </nav>;
+      }
+      if (section.id === 'services') return <div class="wrap ed-groups">
+        {section.groups.map((group, index) => (
+          <section class="ed-group" id={group.anchor} aria-labelledby={`directory-${index + 1}`}>
+            <div>
+              <h2 id={`directory-${index + 1}`}>{group.title}</h2>
+              {group.description && <p>{group.description}</p>}
+            </div>
+            <ul>
+              {group.items.map(item => (
+                <li id={item.anchor}>
+                  {item.href ? <a href={item.href}>
+                    <strong>{item.title}</strong>
+                    {item.description && <span>{item.description}</span>}
+                    <span class="ed-row-arrow" aria-hidden="true">↗</span>
+                  </a> : <div class="directory-entry"><strong>{item.title}</strong>{item.description && <span>{item.description}</span>}</div>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>;
+      if (section.id === 'intro') return <StructuredSections sections={page.sections} />;
+      if (section.id === 'closing' && section.heading) return <NextStep boxed title={section.heading} description={section.description} buttons={section.buttons} />;
+      return null;
+    })}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .ed-directory-hero:has(+ .directory-choices) { padding-bottom: 0; }
+  .directory-choices { padding-bottom: clamp(28px, 5vw, 64px); }
+  .directory-entry { display: grid; gap: 8px; padding-block: 1rem; }
+  .directory-entry span { color: var(--muted); }
+</style>

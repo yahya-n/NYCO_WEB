@@ -1,0 +1,289 @@
+---
+import { env } from 'cloudflare:workers';
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import { ownerDate } from '../../../lib/owner/view';
+import { listMedia, mediaUses } from '../../../lib/server/media';
+
+const locals = Astro.locals;
+const assets = await listMedia(locals).catch(() => null);
+const search = Astro.url.searchParams.get('q')?.trim().slice(0, 100) ?? '';
+const requested = Astro.url.searchParams.get('asset');
+const searchText = search.toLowerCase();
+const matches = assets?.filter(asset => [asset.name, asset.alt, asset.caption].some(value => value.toLowerCase().includes(searchText))) ?? [];
+const selected = requested ? assets?.find(asset => asset.id === requested) : matches[0];
+const uses = selected ? await mediaUses(locals, selected.id).catch(() => null) : null;
+const canUpload = Boolean(env.MEDIA && assets);
+const mediaPath = locals.ownerBase + '/media/';
+const selectionHref = (id: string) => mediaPath + '?' + new URLSearchParams({ ...(search ? { q: search } : {}), asset: id }).toString() + '#media-details';
+const imagePath = (id: string) => '/api/v1/admin/media/' + encodeURIComponent(id) + '/thumb';
+---
+<OwnerLayout title="Media library" active="Media">
+  <PageHead title="Media library" description="Browse approved images and review where they are used on the website.">
+    {canUpload && <a slot="actions" class="owner-btn owner-primary" href="#upload-media" data-show-upload>Upload image</a>}
+  </PageHead>
+  {assets === null ? <LoadError /> : (
+    <div class="media-workspace" data-media-workspace data-csrf={locals.csrfToken} data-path={mediaPath}>
+      {assets.length > 0 && <form class="media-search" action={mediaPath} role="search" aria-label="Media library">
+        <label class="owner-field">
+          <span class="owner-label">Search images</span>
+          <input type="search" name="q" maxlength="100" value={search} placeholder="Name, alt text or caption" />
+        </label>
+        <button class="owner-btn" type="submit">Search</button>
+        {search && <a href={mediaPath}>Clear search</a>}
+      </form>}
+      <div class:list={['media-columns', { 'media-columns-inspector': selected }]}>
+        <section aria-label="Approved images">
+          {matches.length ? (
+            <ul class="media-grid">
+              {matches.map(asset => (
+                <li class="owner-panel media-card">
+                  <a href={selectionHref(asset.id)} aria-current={asset.id === selected?.id ? 'true' : undefined}>
+                    <span class="media-thumb">
+                      <img src={imagePath(asset.id)} width={asset.thumbnailWidth} height={asset.thumbnailHeight} loading="lazy" alt="" />
+                      {asset.id === selected?.id && <span class="owner-badge media-selected">Selected</span>}
+                    </span>
+                    <span class="media-card-info">
+                      <strong>{asset.name}</strong>
+                      <span>{asset.width} × {asset.height} · WebP</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div class="owner-panel owner-empty">
+              <h2>{search ? 'No images match this search' : 'No approved images'}</h2>
+              <p>{search ? 'Try another name, caption or description.' : canUpload ? 'Upload an image with a rights reference and alt text to add it to the library.' : 'Private media storage is unavailable.'}</p>
+            </div>
+          )}
+        </section>
+        {selected && <aside id="media-details" class="owner-panel owner-panel-pad media-inspector" aria-labelledby="asset-heading" tabindex="-1">
+          <div class="media-inspector-image"><img src={imagePath(selected.id)} width={selected.thumbnailWidth} height={selected.thumbnailHeight} alt={selected.alt} /></div>
+          <h2 id="asset-heading">{selected.name}</h2>
+          <dl class="owner-kv media-kv">
+            <div><dt>Alt text</dt><dd>{selected.alt}</dd></div>
+            <div><dt>Caption</dt><dd>{selected.caption || 'None'}</dd></div>
+            <div><dt>Rights reference</dt><dd>{selected.rightsRef}</dd></div>
+            <div><dt>Full image</dt><dd>{selected.width} × {selected.height} px</dd></div>
+            <div><dt>Thumbnail</dt><dd>{selected.thumbnailWidth} × {selected.thumbnailHeight} px</dd></div>
+            <div><dt>Added</dt><dd>{ownerDate(selected.createdAt)}</dd></div>
+          </dl>
+          <h3>Usage</h3>
+          {uses === null ? <p class="owner-muted">Usage could not be verified. Refresh before making changes.</p> : uses.length ? (
+            <ul class="media-usage">{uses.map(use => <li><span>{use.path}</span> <span class="owner-badge">{use.use}</span></li>)}</ul>
+          ) : <p class="owner-muted">No draft or published page references this image.</p>}
+          <div class="owner-actions media-inspector-actions">
+            {canUpload && <a class="owner-btn" href="#upload-media" data-show-upload>Upload a replacement</a>}
+            {uses?.length === 0 && <button class="owner-btn owner-danger" type="button" data-archive-open>Archive image</button>}
+          </div>
+          {uses?.length === 0 && <dialog class="owner-confirm" aria-labelledby="archive-heading" data-archive-dialog data-asset={selected.id}>
+            <h2 id="archive-heading">Archive this image?</h2>
+            <p>{selected.name} will no longer appear in the library. The server will check for new draft or published references.</p>
+            <div class="owner-actions">
+              <form method="dialog"><button class="owner-btn" type="submit">Cancel</button></form>
+              <button class="owner-btn owner-danger" type="button" data-archive-submit>Archive image</button>
+            </div>
+            <p class="owner-form-status" role="status" data-archive-status></p>
+          </dialog>}
+        </aside>}
+      </div>
+      {canUpload && <details id="upload-media" class="owner-panel owner-panel-pad media-upload" data-upload>
+        <summary>Upload an approved image</summary>
+        <p class="owner-muted">Choose a JPEG, PNG, WebP or AVIF image up to 25 MB. The browser prepares a full image and a thumbnail. A replacement is saved as a new image so existing references can be reviewed first.</p>
+        <form class="owner-form" method="post" enctype="multipart/form-data" data-upload-form>
+          <fieldset data-upload-fields>
+            <label class="owner-field">
+              <span class="owner-label">Image file</span>
+              <input type="file" name="source" accept="image/jpeg,image/png,image/webp,image/avif" required />
+            </label>
+            <div class="owner-fields-grid">
+              <label class="owner-field">
+                <span class="owner-label">Name</span>
+                <input name="name" maxlength="100" required />
+              </label>
+              <label class="owner-field">
+                <span class="owner-label">Rights reference</span>
+                <input name="rights" maxlength="96" pattern={String.raw`[A-Za-z0-9:_\-]{1,96}`} required />
+                <small>Use the approval or permission reference. Letters, numbers, colons, hyphens and underscores are allowed.</small>
+              </label>
+            </div>
+            <label class="owner-field">
+              <span class="owner-label">Alt text</span>
+              <input name="alt" maxlength="240" required />
+              <small>Describe what the image shows and why it matters here.</small>
+            </label>
+            <label class="owner-field">
+              <span class="owner-label">Caption (optional)</span>
+              <input name="caption" maxlength="280" />
+            </label>
+            <label class="owner-check"><input type="checkbox" name="confirmed" value="yes" required /> I have confirmed the right to use this image on the public website.</label>
+          </fieldset>
+          <div class="owner-form-footer">
+            <button type="submit" class="owner-btn owner-primary" disabled>Upload image</button>
+            <p class="owner-form-status" role="status" data-upload-status></p>
+          </div>
+          <noscript><p>Turn on JavaScript to prepare and upload web images.</p></noscript>
+        </form>
+      </details>}
+    </div>
+  )}
+</OwnerLayout>
+
+<script>
+  import { ownerError, ownerMutation, setStatus } from '../../../lib/owner/client';
+
+  async function webp(bitmap: ImageBitmap, maximum: number, limit: number) {
+    const factor = Math.min(1, maximum / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * factor));
+    canvas.height = Math.max(1, Math.round(bitmap.height * factor));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The browser could not prepare this image.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [.85, .7, .55, .4]) {
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+      if (blob?.type !== 'image/webp') throw new Error('This browser could not create WebP files.');
+      if (blob.size <= limit) return blob;
+    }
+    throw new Error('This image is too large after compression. Choose a smaller source image.');
+  }
+
+  async function prepareUpload(body: FormData) {
+    const source = body.get('source');
+    if (!(source instanceof File) || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(source.type) || source.size > 25_000_000) {
+      throw new Error('Choose a JPEG, PNG, WebP or AVIF image up to 25 MB.');
+    }
+    const bitmap = await createImageBitmap(source).catch(() => null);
+    if (!bitmap) throw new Error('The browser could not read this image. Choose another file.');
+    try {
+      if (bitmap.width * bitmap.height > 48_000_000) throw new Error('The source exceeds 48 megapixels. Choose a smaller image.');
+      const [full, thumb] = await Promise.all([webp(bitmap, 1920, 2_200_000), webp(bitmap, 480, 350_000)]);
+      body.delete('source');
+      body.set('full', full, 'full.webp');
+      body.set('thumb', thumb, 'thumb.webp');
+      return body;
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  const page = document.querySelector<HTMLElement>('[data-media-workspace]');
+  if (page) {
+    const csrf = page.dataset.csrf ?? '';
+    const path = page.dataset.path ?? location.pathname;
+    const details = page.querySelector<HTMLDetailsElement>('[data-upload]');
+    const form = details?.querySelector<HTMLFormElement>('[data-upload-form]');
+    for (const link of page.querySelectorAll('[data-show-upload]')) link.addEventListener('click', () => { if (details) details.open = true; });
+    document.querySelector('.owner-page-head [data-show-upload]')?.addEventListener('click', () => { if (details) details.open = true; });
+    if (form) {
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const fieldset = form.querySelector<HTMLFieldSetElement>('[data-upload-fields]')!;
+      const status = form.querySelector<HTMLElement>('[data-upload-status]')!;
+      const fileInput = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const nameInput = form.querySelector<HTMLInputElement>('input[name="name"]')!;
+      let pending: { key: string; body: FormData } | undefined;
+      submit.disabled = false;
+      fileInput.addEventListener('change', () => {
+        const selected = fileInput.files?.[0];
+        if (selected && !nameInput.value) nameInput.value = selected.name.replace(/\.[^.]+$/, '').slice(0, 100);
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        submit.disabled = true;
+        if (!pending) {
+          const body = new FormData(form);
+          fieldset.disabled = true;
+          setStatus(status, 'Preparing responsive WebP files…');
+          try {
+            pending = { key: crypto.randomUUID(), body: await prepareUpload(body) };
+          } catch (error) {
+            setStatus(status, error instanceof Error ? error.message : 'The browser could not prepare this image.', true);
+            fieldset.disabled = false;
+            submit.disabled = false;
+            return;
+          }
+        }
+        setStatus(status, 'Uploading image…');
+        try {
+          const response = await fetch('/api/v1/admin/media/', {
+            method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Idempotency-Key': pending.key },
+            body: pending.body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25_000),
+          });
+          const result = await response.json().catch(() => null) as { data?: { id?: string }; code?: string } | null;
+          if (response.ok && result?.data?.id === pending.key) {
+            location.assign(path + '?asset=' + encodeURIComponent(pending.key) + '#media-details');
+            return;
+          }
+          if (response.status >= 400 && response.status < 500) {
+            const copy = result?.code === 'invalid_media_rights' ? 'Confirm the rights and enter a valid approval reference.'
+              : result?.code === 'invalid_media' ? 'Check the image format, name, alt text and file size.'
+              : ownerError(result?.code ?? 'invalid_request');
+            setStatus(status, copy, true);
+            pending = undefined;
+            fieldset.disabled = false;
+            submit.textContent = 'Upload image';
+            submit.disabled = false;
+            return;
+          }
+        } catch {
+          // Preserve the prepared files and operation key until the server can confirm the result.
+        }
+        setStatus(status, 'Upload status is unconfirmed. Retry this same upload or check the library in another tab.', true);
+        submit.textContent = 'Retry same upload';
+        submit.disabled = false;
+      });
+    }
+    const dialog = page.querySelector<HTMLDialogElement>('[data-archive-dialog]');
+    if (dialog && dialog.dataset.asset) {
+      const id = dialog.dataset.asset;
+      const archive = dialog.querySelector<HTMLButtonElement>('[data-archive-submit]')!;
+      const resultText = dialog.querySelector<HTMLElement>('[data-archive-status]')!;
+      const mutation = ownerMutation<unknown>(csrf);
+      page.querySelector('[data-archive-open]')?.addEventListener('click', () => dialog.showModal());
+      archive.addEventListener('click', async () => {
+        archive.disabled = true;
+        setStatus(resultText, 'Checking references…');
+        const result = await mutation('/api/v1/admin/media/' + encodeURIComponent(id), 'DELETE', { confirm: true });
+        if (result.ok) { location.assign(path); return; }
+        setStatus(resultText, result.code === 'media_in_use' ? 'This image is referenced or has already been archived. Refresh the library to review its status.'
+          : result.unknown ? 'Archive status is unconfirmed. Reload the library and check whether the image still appears.' : ownerError(result.code), true);
+        archive.disabled = false;
+      });
+    }
+  }
+</script>
+
+<style>
+  .media-workspace { display: grid; gap: 1.25rem; }
+  .media-search { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+  .media-search .owner-field { flex: 1 1 15rem; max-width: 28rem; }
+  .media-search a { padding-block: .7rem; }
+  .media-columns { display: grid; align-items: start; gap: 1.25rem; }
+  .media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.6rem, 2vw, 1rem); padding: 0; margin: 0; list-style: none; }
+  .media-card > a { display: grid; color: inherit; text-decoration: none; border-radius: inherit; }
+  .media-card > a[aria-current] { box-shadow: inset 0 0 0 2px var(--owner-coral); }
+  .media-thumb { position: relative; display: grid; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 7px 7px 0 0; background: var(--owner-felt); }
+  .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .media-selected { position: absolute; inset: .45rem auto auto .45rem; }
+  .media-card-info { display: grid; gap: .25rem; padding: .75rem; overflow-wrap: anywhere; }
+  .media-card-info > span { font-size: .875rem; color: var(--owner-muted); }
+  .media-inspector { display: grid; gap: .85rem; min-width: 0; }
+  .media-inspector-image { display: grid; min-height: 7rem; max-height: 14rem; margin-bottom: .2rem; border-radius: 6px; background: var(--owner-felt); overflow: hidden; }
+  .media-inspector-image img { width: 100%; height: 100%; max-height: 14rem; object-fit: contain; }
+  .media-inspector h2, .media-inspector h3 { overflow-wrap: anywhere; }
+  .media-inspector h2 { margin: 0; }
+  .media-inspector h3 { font-size: 1rem; }
+  .media-kv dd { overflow-wrap: anywhere; }
+  .media-usage { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+  .media-usage li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .media-inspector-actions { padding-top: .75rem; border-top: 1px solid var(--owner-rule); }
+  .media-upload summary { font-weight: 600; font-size: 1.2rem; cursor: pointer; }
+  .media-upload > p { margin-block: .6rem 1rem; }
+  .media-upload fieldset { display: grid; gap: 1rem; min-width: 0; border: 0; margin: 0; padding: 0; }
+  @media (min-width: 1010px) {
+    .media-columns-inspector { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .media-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>

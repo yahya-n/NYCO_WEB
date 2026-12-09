@@ -1,0 +1,79 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import RetentionTable from '../../../components/owner/RetentionTable.astro';
+import RetentionDeleteDialog from '../../../components/owner/RetentionDeleteDialog.astro';
+import { getInquiryRetention } from '../../../lib/server/retention';
+import { ownerDate } from '../../../lib/owner/view';
+
+const locals = Astro.locals;
+const listPath = locals.ownerBase + '/inquiries/';
+const retentionPath = listPath + 'retention/';
+const review = await getInquiryRetention(locals).catch(() => null);
+const policy = review?.policy;
+---
+<OwnerLayout title="Retention review" active="Inquiries">
+  <PageHead title="Retention review" description="Review inquiry deadlines and follow up on recorded deletions." back={{ href: listPath, label: 'Back to inquiries' }} />
+  {!review ? <LoadError /> : (
+    <>
+      <section class="owner-section owner-panel owner-panel-pad" aria-labelledby="retention-policy">
+        <div class="owner-row-title">
+          <h2 id="retention-policy">Inquiry retention policy</h2>
+          <span class="owner-badge" data-state={policy ? undefined : 'issue'}>{policy ? locals.localPreview ? 'Local preview policy' : 'Configured' : 'Awaiting approval'}</span>
+        </div>
+        {policy ? (
+          <>
+            <dl class="owner-kv">
+              <div><dt>Policy reference</dt><dd class="owner-mono">{policy.policyRef}</dd></div>
+              <div><dt>Review deadline</dt><dd>{policy.days} days after receipt</dd></div>
+              <div><dt>Extension</dt><dd>{policy.maxExtensionDays > 0 ? 'One extension of up to ' + policy.maxExtensionDays + ' days before the review date' : 'Extensions unavailable under this policy'}</dd></div>
+              <div><dt>Deletion</dt><dd>{policy.canDelete ? 'Available with owner confirmation' : 'Awaiting recovery journal'}</dd></div>
+            </dl>
+            <p class="owner-muted">Review deadlines guide owner action. Choose individual inquiries to review the record and decide how to proceed.</p>
+          </>
+        ) : <p class="owner-muted">An approved policy is required to set deadlines and enable retention actions.</p>}
+      </section>
+
+      <section class="owner-section" aria-labelledby="pending-deletion">
+        <header class="owner-section-head">
+          <h2 id="pending-deletion">Pending deletion</h2>
+          {review.pending.length > 0 && <p>Awaiting confirmation from the recovery journal</p>}
+        </header>
+        {review.pending.length ? (
+          <ul class="owner-panel owner-list owner-list-group owner-retention-pending">
+            {review.pending.map(row => (
+              <li data-inquiry-operations>
+                <div>
+                  <div class="owner-row-title">
+                    <strong>Inquiry <span class="owner-mono">{row.id.slice(0, 8)}</span></strong>
+                    <span class="owner-badge" data-state="issue">Pending</span>
+                  </div>
+                  <p>Requested <time datetime={row.disposedAt}>{ownerDate(row.disposedAt)}</time></p>
+                </div>
+                {policy?.canDelete ? (
+                  <RetentionDeleteDialog id={row.id} version={row.version} operationId={row.operationId} {retentionPath} />
+                ) : <p>Recovery journal access is required to continue.</p>}
+              </li>
+            ))}
+          </ul>
+        ) : <div class="owner-panel owner-empty"><p>No deletion requests are pending.</p></div>}
+      </section>
+
+      <RetentionTable heading="Due for review" headingId="retention-due" rows={review.due} empty="No inquiries are due for review." inquiriesPath={listPath} />
+      <RetentionTable heading="Upcoming deadlines" headingId="retention-upcoming" rows={review.upcoming} empty="No upcoming review deadlines." inquiriesPath={listPath} />
+      <RetentionTable heading="Unscheduled" headingId="retention-unscheduled" rows={review.unscheduled} empty="Every current inquiry has a review date." inquiriesPath={listPath} deadlines={false} />
+    </>
+  )}
+</OwnerLayout>
+<script>
+  document.querySelectorAll<HTMLElement>('.owner-retention-pending > li').forEach(row => {
+    row.addEventListener('nyco:inquiry-deleted', () => {
+      const badge = row.querySelector<HTMLElement>('.owner-badge');
+      if (badge) {
+        badge.textContent = 'Completed';
+        badge.dataset.state = 'published';
+      }
+    });
+  });
+</script>

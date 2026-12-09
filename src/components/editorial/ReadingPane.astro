@@ -1,0 +1,29 @@
+---
+interface Props {
+  sections: { heading: string; paragraphs: string[] }[];
+  policy?: boolean;
+}
+
+const { sections, policy = false } = Astro.props;
+const sectionIDs = sections.map((_, index) => `section-${index + 1}`);
+---
+
+<div class:list={['ed-reading-grid', { 'ed-policy': policy }]}>
+  <nav aria-labelledby="edition-contents" class="ed-toc">
+    <h2 id="edition-contents">Contents</h2>
+    <ol>
+      {sections.map(({ heading }, index) => (
+        <li><a href={`#${sectionIDs[index]}`}>{heading}</a></li>
+      ))}
+    </ol>
+  </nav>
+  <article class="ed-reading-article ed-prose">
+    {sections.map(({ heading, paragraphs }, index) => (
+      <section id={sectionIDs[index]}>
+        <h2>{heading}</h2>
+        {paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+      </section>
+    ))}
+    <slot />
+  </article>
+</div>

@@ -1,0 +1,70 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import ReadingPane from '../../components/editorial/ReadingPane.astro';
+import NextStep from '../../components/editorial/NextStep.astro';
+import { getPublicPage } from '../../lib/server/store';
+import type { PublicPage } from '../../lib/server/models';
+import { pageComposition } from '../../data/page-compositions';
+import { websiteBrief } from '../../data/insight-fixture';
+import '../../styles/editorial.css';
+
+export const prerender = false;
+const slug = Astro.params.slug || '';
+const path = `/insights/${slug}/`;
+let unavailable = false;
+const article = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  ? await getPublicPage(Astro.locals, path).catch(() => {
+    unavailable = true;
+    return null;
+  })
+  : null;
+const eligible = article?.type === 'article' ? article : null;
+if (!eligible) Astro.response.status = unavailable ? 503 : 404;
+if (eligible && !Astro.locals.previewFrame) Astro.response.headers.set('X-NYCO-Release', String(eligible.releaseGeneration));
+
+const localPreview = Astro.locals.localPreview;
+const websiteTopic = slug === websiteBrief.slug;
+const displayDate = eligible?.publishedAt
+  ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(eligible.publishedAt))
+  : undefined;
+const design = pageComposition(path, eligible?.composition).sections.filter(section => section.visible);
+const referencePaths = design.find(section => section.id === 'related')?.references ?? [];
+const referenced = eligible ? (await Promise.all(referencePaths.filter(reference => reference !== path).map(reference => (
+  getPublicPage(Astro.locals, reference).catch(() => null)
+)))).filter((page): page is PublicPage => page !== null && page.releaseGeneration === eligible.releaseGeneration) : [];
+---
+
+{eligible ? (
+  <PublicLayout title={eligible.title} description={eligible.description} noIndex={localPreview}>
+    {design.map(section => {
+      if (section.id === 'hero') return <div class="wrap ed-article-shell">
+        <nav class="ed-crumb" aria-label="Breadcrumb">
+          <a href="/insights/">Insights</a><span aria-hidden="true">/</span><span aria-current="page">{eligible.title}</span>
+        </nav>
+        <header class="ed-article-header">
+          <div class="ed-prose">
+            {websiteTopic && <p class="ed-topic">Websites</p>}
+            <h1>{eligible.title}</h1>
+            <p class="ed-lead">{eligible.body || eligible.description}</p>
+            {localPreview || Astro.locals.previewFrame ? <p class="ed-approval-note">Draft preview</p>
+              : displayDate && <p class="ed-date"><time datetime={eligible.publishedAt}>{displayDate}</time></p>}
+          </div>
+        </header>
+      </div>;
+      if (section.id === 'intro') return <div class="wrap ed-article-shell"><ReadingPane sections={eligible.sections} /></div>;
+      if (section.id === 'related' && referenced.length) return <section class="wrap ed-article-shell ed-section" aria-labelledby={section.heading ? 'related-heading' : undefined}>
+        <div class="ed-prose article-related">
+          {section.heading && <h2 id="related-heading">{section.heading}</h2>}
+          <ul>{referenced.map(page => <li><a class="ed-link" href={page.path}>{page.title} <span aria-hidden="true">→</span></a></li>)}</ul>
+        </div>
+      </section>;
+      if (section.id === 'closing' && section.heading) return <NextStep title={section.heading} description={section.description} buttons={section.buttons} />;
+      return null;
+    })}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+<style>
+  .article-related ul { margin: .75rem 0 0; padding-left: 1.25rem; }
+  .article-related li + li { margin-top: .5rem; }
+</style>

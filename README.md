@@ -1,0 +1,46 @@
+# NYCO Website & CMS
+
+Astro and TypeScript implementation of [Hallmark Coral](docs/README.md), using the [Stitch project](https://stitch.withgoogle.com/projects/12295463327388865012) as the visual reference.
+
+## Run locally
+
+Use Node.js 22.23.4 or newer.
+
+```sh
+npm ci
+npm run db:local
+npm run dev
+```
+
+Open [the website](http://127.0.0.1:4321/) or [the CMS](http://127.0.0.1:4321/owner/). On the CMS sign-in screen, select **Open local CMS**. The local session works on loopback in Astro development mode. The D1 database persists in `.wrangler/state`. Running the local setup again applies pending migrations and preserves existing drafts, releases and inquiries.
+
+The starting article, privacy copy and example email address are for local review. Use synthetic inquiries while testing. Successful submissions appear in **Inquiries**.
+
+## Gmail notifications
+
+Run `npm run setup:gmail` from this workspace. The terminal prompts for the Gmail address, destination inbox and 16-character Google app password. The password is hidden while entering it and is stored in the ignored `.dev.vars` file for local development. The Gmail address must match the account that issued the app password. [Google Account app passwords](https://support.google.com/accounts/answer/185833)
+
+Restart the preview with `npm exec -- astro dev stop` followed by `npm run dev` if the server is running. Submit a synthetic [Contact inquiry](http://127.0.0.1:4321/contact/) and check your Gmail inbox for **New NYCO website inquiry**. The CMS shows **Accepted by email provider** when Gmail accepts the message. Check Gmail itself to confirm receipt.
+
+Notifications use `smtp.gmail.com` over TLS on port 465. Each contains a link to the protected owner inbox. The inquiry details stay in the CMS. Without SMTP variables, new notifications stay queued locally. [Gmail SMTP settings](https://developers.google.com/workspace/gmail/imap/imap-smtp#server_addresses_and_ports)
+
+## Verify
+
+```sh
+npm run check
+npm test
+npm run build
+npm run recovery:drill
+```
+
+The public pages render from a release snapshot. In the CMS, save a draft, open its private preview, and explicitly activate the reviewed release. Contact form settings use the same process. The inquiry inbox keeps capture status separate from notification status.
+
+Open **Inquiries → Retention review** for due and pending cases. `npm run recovery:drill` creates its own synthetic databases and checks a checksum-verified restore, current dispositions and suppression of historical email. [HC-10 operations and evidence](docs/10-DEPLOYMENT-AND-TESTING-RUNBOOK.md#hc-10-recovery-and-retention)
+
+## Production
+
+The checked-in Wrangler configuration uses a local database identifier. Production requires approved, isolated bindings, exact public and owner host setup, Cloudflare Access with MFA and verified owner identity, contact and email verification, eligible content and privacy approval, and the cost and recovery checks in the [deployment runbook](docs/10-DEPLOYMENT-AND-TESTING-RUNBOOK.md).
+
+Before enabling inquiry capture, set `INQUIRY_ATTEMPT_SECRET` as a Worker secret generated from at least 32 random bytes.
+
+On a provisioned Worker, bind `GMAIL_SMTP_USERNAME` and `GMAIL_SMTP_TO` as server variables and `GMAIL_SMTP_APP_PASSWORD` as a Worker secret. Each capture starts its own notification attempt. The Worker also supports a Cron Trigger for bounded retries of due notifications once the production schedule is approved. SMTP outcomes with uncertain acceptance are left for manual review.

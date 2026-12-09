@@ -1,0 +1,66 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import PageState from '../components/editorial/PageState.astro';
+import ReadingPane from '../components/editorial/ReadingPane.astro';
+import { getPublicPage } from '../lib/server/store';
+import { validPublicEmail } from '../lib/server/legal-policy';
+import '../styles/editorial.css';
+
+export const prerender = false;
+let unavailable = false;
+const page = await getPublicPage(Astro.locals, '/terms/').catch(() => {
+  unavailable = true;
+  return null;
+});
+const localPreview = Astro.locals.localPreview;
+const reviewOnly = localPreview || (Astro.locals.isOwner && Boolean(Astro.locals.previewRevision));
+const legal = page?.legal;
+const contact = legal?.contactEmail && validPublicEmail(legal.contactEmail) ? legal.contactEmail : '';
+const complete = Boolean(legal?.effectiveDate && contact && page?.body && page.sections.length > 0 && page.sections.every(section => section.paragraphs.length > 0));
+const visible = page?.type === 'legal' && (reviewOnly || complete) ? page : null;
+if (!visible) Astro.response.status = unavailable ? 503 : 404;
+if (visible) Astro.response.headers.set('X-NYCO-Release', String(visible.releaseGeneration));
+const sections = visible?.sections.map((section, index) => ({ ...section, heading: `${index + 1}. ${section.heading}` })) ?? [];
+---
+
+{visible ? (
+  <PublicLayout title={visible.title} description={visible.description} noIndex={reviewOnly}>
+    <div class="wrap ed-article-shell terms-shell">
+      <header class="ed-policy-header terms-header">
+        <h1>{visible.title}</h1>
+        {reviewOnly && <p class="ed-approval-note terms-draft">Preview terms</p>}
+        {legal?.effectiveDate && <p class="ed-approval-note">Effective <time datetime={legal.effectiveDate}>{legal.effectiveDate}</time></p>}
+        {visible.body && <p class="ed-lead">{visible.body}</p>}
+      </header>
+      <ReadingPane sections={sections} policy>
+        <p class="terms-links"><a href="/privacy/">Privacy policy</a>{contact ? <a href={'mailto:' + contact}>{contact}</a> : <a href="/contact/">Contact NYCO</a>}</p>
+      </ReadingPane>
+    </div>
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .terms-header { padding-bottom: clamp(1.75rem, 4vw, 3rem); }
+  .terms-draft {
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    margin-top: clamp(1rem, 2.5vw, 1.5rem);
+    padding: .5rem .875rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--low);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .terms-draft::before {
+    width: .5rem;
+    height: .5rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--coral);
+    content: '';
+  }
+  .terms-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 1rem; }
+  .terms-links a { color: var(--ink); font-weight: 500; }
+</style>

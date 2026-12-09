@@ -1,0 +1,25 @@
+{
+  // Local fixtures only. Production resources and routing require owner approval.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nyco-hallmark-coral",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "nyco-local-media" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nyco-local",
+      "database_id": "00000000-0000-4000-8000-000000000001",
+      "migrations_dir": "migrations"
+    },
+    {
+      "binding": "DISPOSITION_DB",
+      "database_name": "nyco-local-dispositions",
+      "database_id": "00000000-0000-4000-8000-000000000002",
+      "migrations_dir": "journal-migrations"
+    }
+  ]
+}

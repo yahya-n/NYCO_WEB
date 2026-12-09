@@ -1,0 +1,27 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+  href?: string;
+  label?: string;
+  secondaryHref?: string;
+  secondaryLabel?: string;
+  boxed?: boolean;
+  buttons?: { href: string; label: string }[];
+}
+
+const { title, description, href = '/contact/', label = 'Start a project', secondaryHref, secondaryLabel, boxed = false, buttons } = Astro.props;
+const actions = buttons ?? [{ href, label }, ...(secondaryHref && secondaryLabel ? [{ href: secondaryHref, label: secondaryLabel }] : [])];
+---
+
+<section class:list={['ed-next', { 'ed-next-boxed': boxed }]}>
+  <div class="wrap ed-next-inner">
+    <div>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+    </div>
+    {actions.length > 0 && <div class="ed-actions">
+      {actions.map((action, index) => <a class:list={['button', { primary: index === 0 }]} href={action.href}>{action.label}</a>)}
+    </div>}
+  </div>
+</section>

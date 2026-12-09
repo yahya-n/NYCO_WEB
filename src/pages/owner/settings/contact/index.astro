@@ -1,0 +1,250 @@
+---
+import OwnerLayout from '../../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../../components/owner/PageHead.astro';
+import LoadError from '../../../../components/owner/LoadError.astro';
+import SettingsNav from '../../../../components/owner/SettingsNav.astro';
+import RevisionHistory from '../../../../components/owner/RevisionHistory.astro';
+import { fieldNames, getCaptureControl, getContent, getPublicForm, serviceCatalog } from '../../../../lib/server/store';
+import { ownerDate } from '../../../../lib/owner/view';
+
+const locals = Astro.locals;
+const base = locals.ownerBase;
+const result = await Promise.all([getContent(locals, 'contact-form'), getPublicForm(locals), getCaptureControl(locals)]).catch(() => null);
+const [item, liveForm, capture] = result ?? [null, null, null];
+const canClose = capture?.emergencyClosed === 0 && item?.published?.config?.enabled && !item.publishedRevoked && liveForm?.fallbackEmail;
+const config = item?.draft.config;
+const saved = Astro.url.searchParams.get('saved') === '1';
+const standardLabels = {
+  name: 'Name', email: 'Email', intent: 'Intent', service: 'Service',
+  description: 'Project description', company: 'Company',
+};
+const choices = serviceCatalog.filter(choice => choice.code !== 'not-sure').sort((a, b) => {
+  if (!config) return 0;
+  const order = (code: string) => config.serviceCodes.includes(code) ? config.serviceCodes.indexOf(code) : serviceCatalog.length;
+  return order(a.code) - order(b.code);
+});
+---
+<OwnerLayout title="Contact form settings" active="Site settings">
+  <PageHead title="Contact form settings" description="Review what visitors see on the Contact page and manage whether they can submit an inquiry." />
+  <SettingsNav current="contact" />
+  {item && config ? (
+    <div class="owner-columns">
+      <form id="owner-contact-editor" class="owner-form" method="post" data-csrf={locals.csrfToken} data-version={item.version} data-generation={capture?.generation}>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="availability-title">
+          <h2 id="availability-title">Form availability</h2>
+          <label class="owner-check"><input name="enabled" type="checkbox" checked={config.enabled} /> Accept inquiries through the website form</label>
+          <p class="owner-muted">Turning off the form leaves the email option on the Contact page. Review and publish to apply the change.</p>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="fields-title">
+          <h2 id="fields-title">Fields and help text</h2>
+          <p class="owner-muted">Edit the labels and guidance for the five required fields and optional Company field.</p>
+          <label class="owner-check"><input name="showCompany" type="checkbox" checked={config.showCompany} /> Show optional Company field</label>
+          {fieldNames.map(field => (
+            <fieldset class="owner-field-panel">
+              <legend>{standardLabels[field]} <span class="owner-badge">{field === 'company' ? 'Optional' : 'Required · fixed'}</span></legend>
+              <div class="owner-fields-grid">
+                <label class="owner-field">
+                  <span class="owner-label">Label</span>
+                  <input required maxlength="80" name={'label-' + field} value={config.labels[field]} />
+                </label>
+                <label class="owner-field">
+                  <span class="owner-label">Help text</span>
+                  <input maxlength="240" name={'help-' + field} value={config.help[field]} />
+                </label>
+              </div>
+            </fieldset>
+          ))}
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="services-title">
+          <h2 id="services-title">Service options</h2>
+          <p class="owner-muted">Choose which services visitors can select and set their order.</p>
+          <ol class="owner-service-order" data-service-order>
+            {choices.map(choice => (
+              <li data-option>
+                <label class="owner-check"><input type="checkbox" name="services" value={choice.code} checked={config.serviceCodes.includes(choice.code)} /> {choice.label}</label>
+                <div class="owner-actions">
+                  <button class="owner-btn" type="button" data-shift="-1" aria-label={'Move ' + choice.label + ' up'}><span aria-hidden="true">↑</span></button>
+                  <button class="owner-btn" type="button" data-shift="1" aria-label={'Move ' + choice.label + ' down'}><span aria-hidden="true">↓</span></button>
+                </div>
+              </li>
+            ))}
+            <li class="owner-service-fixed"><span>Not sure yet</span><span class="owner-badge">Always included</span></li>
+          </ol>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="submission-copy-title">
+          <h2 id="submission-copy-title">Submission copy</h2>
+          <div class="owner-field">
+            <label for="submit-label">Submit button label</label>
+            <input id="submit-label" name="submit-label" maxlength="80" value={config.submitLabel ?? ''} placeholder="Send inquiry" />
+          </div>
+          <div class="owner-field">
+            <label for="form-note">Form note</label>
+            <textarea id="form-note" name="form-note" rows="3" maxlength="500">{config.formNote ?? ''}</textarea>
+          </div>
+          <div class="owner-field">
+            <label for="privacy-note">Privacy note</label>
+            <textarea id="privacy-note" name="privacy-note" rows="3" maxlength="500">{config.privacyNote ?? ''}</textarea>
+          </div>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="fallback-title">
+          <h2 id="fallback-title">Public fallback email</h2>
+          <p class="owner-muted">Visitors can use this address to contact NYCO directly. Leave it blank to use the configured default. Confirm that the proposed address works during publication review.</p>
+          <div class="owner-field">
+            <label for="fallback-email">Proposed fallback address</label>
+            <input id="fallback-email" name="fallback-email" type="email" maxlength="254" value={config.fallbackEmail ?? ''} />
+          </div>
+          <a href={base + '/settings/email/'}>Email notification settings <span aria-hidden="true">→</span></a>
+        </section>
+        <section class="owner-panel owner-panel-pad" aria-labelledby="confirmation-title">
+          <h2 id="confirmation-title">Confirmation message</h2>
+          <p class="owner-muted">Visitors see this message after the site confirms receipt.</p>
+          <div class="owner-field">
+            <label for="confirmation">Message</label>
+            <textarea id="confirmation" name="confirmation" required rows="4" maxlength="500">{config.confirmation}</textarea>
+          </div>
+        </section>
+        <div class="owner-form-footer">
+          <button type="submit" class="owner-btn owner-primary">Save draft</button>
+          <p class="owner-form-status" data-status role="status" aria-live="polite">{saved ? 'Draft saved.' : ''}</p>
+        </div>
+        <noscript><p>Turn on JavaScript to save these settings.</p></noscript>
+      </form>
+      <aside class="owner-sidebar" aria-label="Contact form details">
+        <section class="owner-panel owner-panel-pad">
+          <h3>Publication</h3>
+          <dl class="owner-kv">
+            <div><dt>Active form</dt><dd>{liveForm?.enabled ? 'Accepting inquiries' : 'Closed'}</dd></div>
+            <div><dt>Saved draft</dt><dd>{item.draftRevoked ? 'Withdrawn' : config.enabled ? 'Form enabled' : 'Form closed'}</dd></div>
+            <div><dt>Last saved</dt><dd>{ownerDate(item.draft.savedAt)}</dd></div>
+            <div><dt>Published fallback</dt><dd>{liveForm?.fallbackEmail ?? locals.fallbackEmail ?? 'Awaiting configuration'}</dd></div>
+          </dl>
+          <div class="owner-form-footer">
+            <a href={base + '/preview/' + encodeURIComponent(item.draft.id) + '/'}>Private preview <span aria-hidden="true">↗</span></a>
+            {!item.draftRevoked && item.published?.id !== item.draft.id && <a href={base + '/publish/?revision=' + encodeURIComponent(item.draft.id)}>Review for publication <span aria-hidden="true">→</span></a>}
+          </div>
+        </section>
+        {canClose && <section class="owner-panel owner-panel-pad">
+          <h3>Emergency closure</h3>
+          <p class="owner-muted">Close the active form immediately if submissions need to pause. Visitors can still use the fallback email.</p>
+          <button class="owner-btn owner-danger" type="button" data-emergency-open>Close active form</button>
+          <dialog class="owner-confirm" aria-labelledby="emergency-title" data-emergency-dialog>
+            <h2 id="emergency-title">Close the active form?</h2>
+            <p>Confirm that the fallback address works before closing.</p>
+            <label class="owner-check"><input type="checkbox" data-emergency-confirm /> The fallback address works.</label>
+            <div class="owner-actions">
+              <form method="dialog"><button class="owner-btn" type="submit">Cancel</button></form>
+              <button class="owner-btn owner-danger" type="button" data-emergency-submit>Close form</button>
+            </div>
+            <p class="owner-form-status" role="status" data-emergency-status></p>
+          </dialog>
+        </section>}
+        <RevisionHistory itemId={item.id} />
+      </aside>
+    </div>
+  ) : <LoadError />}
+</OwnerLayout>
+<script>
+  import { ownerError, ownerMutation, setStatus, trackDraft } from '../../../../lib/owner/client';
+  import { fieldNames } from '../../../../lib/server/models';
+
+  const form = document.querySelector<HTMLFormElement>('#owner-contact-editor');
+  if (form) {
+    const status = form.querySelector<HTMLElement>('[data-status]')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const order = form.querySelector<HTMLOListElement>('[data-service-order]')!;
+    const mutation = ownerMutation<{ id: string }>(form.dataset.csrf ?? '');
+    const draft = trackDraft(form, status);
+    let saving = false;
+    const synchronizeMoves = () => {
+      const rows = [...order.querySelectorAll('[data-option]')];
+      rows.forEach((row, index) => {
+        row.querySelector('[data-shift="-1"]')?.setAttribute('aria-disabled', String(index === 0));
+        row.querySelector('[data-shift="1"]')?.setAttribute('aria-disabled', String(index === rows.length - 1));
+      });
+    };
+    synchronizeMoves();
+    order.addEventListener('click', event => {
+      const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-shift]');
+      if (!target || target.getAttribute('aria-disabled') === 'true') return;
+      const row = target.closest('[data-option]');
+      if (!row) return;
+      if (target.dataset.shift === '-1' && row.previousElementSibling) order.insertBefore(row, row.previousElementSibling);
+      else if (row.nextElementSibling) order.insertBefore(row.nextElementSibling, row);
+      draft.markDirty();
+      synchronizeMoves();
+      target.focus();
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving) return;
+      const data = new FormData(form);
+      const labels = Object.fromEntries(fieldNames.map(field => [field, data.get('label-' + field)]));
+      const help = Object.fromEntries(fieldNames.map(field => [field, data.get('help-' + field)]));
+      const payload = {
+        title: 'Contact form settings',
+        description: 'Contact field copy, service options and submission availability.',
+        body: '',
+        sections: [],
+        config: {
+          enabled: data.has('enabled'),
+          showCompany: data.has('showCompany'),
+          labels,
+          help,
+          confirmation: data.get('confirmation'),
+          submitLabel: data.get('submit-label'),
+          formNote: data.get('form-note'),
+          privacyNote: data.get('privacy-note'),
+          fallbackEmail: data.get('fallback-email'),
+          serviceCodes: [...data.getAll('services'), 'not-sure'],
+        },
+      };
+      const inputs = form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement>('input, textarea, button[type="button"]');
+      inputs.forEach(input => { input.disabled = true; });
+      saving = true;
+      submit.setAttribute('aria-disabled', 'true');
+      setStatus(status, 'Saving draft…');
+      const result = await mutation('/api/v1/admin/content/contact-form', 'PATCH', payload, form.dataset.version);
+      if (result.ok) {
+        draft.clean();
+        location.assign(location.pathname + '?saved=1');
+        return;
+      }
+      setStatus(status, ownerError(result.code, result.unknown), true);
+      saving = false;
+      inputs.forEach(input => { input.disabled = false; });
+      submit.removeAttribute('aria-disabled');
+    });
+
+    const dialog = document.querySelector<HTMLDialogElement>('[data-emergency-dialog]');
+    const open = document.querySelector<HTMLButtonElement>('[data-emergency-open]');
+    if (dialog && open) {
+      const confirmation = dialog.querySelector<HTMLInputElement>('[data-emergency-confirm]')!;
+      const closeForm = dialog.querySelector<HTMLButtonElement>('[data-emergency-submit]')!;
+      const resultText = dialog.querySelector<HTMLElement>('[data-emergency-status]')!;
+      const emergency = ownerMutation<unknown>(form.dataset.csrf ?? '');
+      let closing = false;
+      open.addEventListener('click', () => dialog.showModal());
+      closeForm.addEventListener('click', async () => {
+        if (closing) return;
+        if (!confirmation.checked) {
+          setStatus(resultText, 'Confirm the fallback address before closing.', true);
+          confirmation.focus();
+          return;
+        }
+        closing = true;
+        closeForm.setAttribute('aria-disabled', 'true');
+        setStatus(resultText, 'Closing the active form…');
+        const result = await emergency('/api/v1/admin/form/close', 'POST', { confirm: true }, form.dataset.generation);
+        if (result.ok) {
+          setStatus(resultText, 'The active form is closed. Reload the settings to review reopening.');
+          location.reload();
+          return;
+        }
+        setStatus(resultText, ownerError(result.code, result.unknown), true);
+        closing = false;
+        closeForm.removeAttribute('aria-disabled');
+      });
+    }
+  }
+</script>

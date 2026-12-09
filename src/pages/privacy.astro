@@ -1,0 +1,63 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import PageState from '../components/editorial/PageState.astro';
+import ReadingPane from '../components/editorial/ReadingPane.astro';
+import { getPublicPage } from '../lib/server/store';
+import { validPublicEmail } from '../lib/server/legal-policy';
+import '../styles/editorial.css';
+
+export const prerender = false;
+let unavailable = false;
+const page = await getPublicPage(Astro.locals, '/privacy/').catch(() => {
+  unavailable = true;
+  return null;
+});
+const localPreview = Astro.locals.localPreview;
+const reviewOnly = localPreview || (Astro.locals.isOwner && Boolean(Astro.locals.previewRevision));
+const legal = page?.legal;
+const contact = legal?.contactEmail && validPublicEmail(legal.contactEmail) ? legal.contactEmail : '';
+const incomplete = Boolean(page && !reviewOnly && (!page.body || page.sections.length === 0
+  || !legal?.effectiveDate || !legal?.retentionDays || !legal?.processors?.length || !contact));
+if (!page || incomplete) Astro.response.status = unavailable || incomplete ? 503 : 404;
+if (page && !incomplete) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+
+const previewSections = [
+  { heading: 'Information submitted', paragraphs: ['The inquiry form asks for your name, email, intent, service, and project description. Company is optional when displayed. Use synthetic details when testing this local preview.'] },
+  { heading: 'How it is used', paragraphs: ['This section will describe how NYCO handles inquiries once the production policy has been approved.'] },
+  { heading: 'Questions about retention', paragraphs: ['The retention and deletion policy is awaiting review.'] },
+  { heading: 'Choices', paragraphs: ['Questions about the information used to handle an inquiry can be raised through Contact.'] },
+  { heading: 'Contact', paragraphs: ['Use Contact to ask a question about an inquiry or the privacy policy.'] },
+];
+---
+
+{page && !incomplete ? (
+  <PublicLayout title={page.title} description={page.description} noIndex={reviewOnly}>
+    <div class="wrap ed-article-shell">
+      <header class="ed-policy-header">
+        <div class="ed-section-heading">
+          <h1>{page.title}</h1>
+          {reviewOnly && <p class="ed-approval-note">Preview policy</p>}
+        </div>
+        {legal?.effectiveDate && <p class="ed-approval-note">Effective <time datetime={legal.effectiveDate}>{legal.effectiveDate}</time></p>}
+        <p class="ed-lead">{page.body || 'Review draft for the NYCO website. The production policy requires owner approval before launch.'}</p>
+      </header>
+      <ReadingPane sections={page.sections.length ? page.sections : previewSections} policy>
+        {legal?.retentionDays && <p>Ordinary inquiry retention is {legal.retentionDays} days from submission.</p>}
+        {legal?.processors?.length ? (
+          <section aria-labelledby="privacy-processors">
+            <h2 id="privacy-processors">Service providers</h2>
+            <dl class="policy-processors">{legal.processors.map(processor => <div><dt>{processor.name}</dt><dd>{processor.purpose}</dd></div>)}</dl>
+          </section>
+        ) : null}
+        <p>{contact ? <a class="ed-link" href={'mailto:' + contact}>{contact}</a> : <a class="ed-link" href="/contact/">Contact NYCO <span aria-hidden="true">→</span></a>}</p>
+      </ReadingPane>
+    </div>
+  </PublicLayout>
+) : <PageState unavailable={unavailable || incomplete} />}
+
+<style>
+  .policy-processors { margin-block: 1rem; }
+  .policy-processors div { padding-block: .75rem; border-bottom: 1px solid var(--line); }
+  .policy-processors dt { font-weight: 600; }
+  .policy-processors dd { margin-inline-start: 0; color: var(--muted); }
+</style>

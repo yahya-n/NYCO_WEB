@@ -1,0 +1,53 @@
+---
+interface Props {
+  title?: string;
+  description?: string;
+  body?: string;
+  sections?: { heading: string; paragraphs: string[] }[];
+  newArticle?: boolean;
+  showSections?: boolean;
+}
+const { title = '', description = '', body = '', sections = [], newArticle = false, showSections = true } = Astro.props;
+---
+<div class="owner-panel owner-panel-pad owner-form" id="copy">
+  <div class="owner-field">
+    <label for="draft-title">Heading</label>
+    <input id="draft-title" name="title" required maxlength="150" value={title} />
+  </div>
+  {newArticle && <div class="owner-field">
+    <label for="draft-slug">Article address</label>
+    <input id="draft-slug" name="slug" required maxlength="75" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" aria-describedby="owner-slug-help" />
+    <small id="owner-slug-help">Use lowercase letters, numbers and hyphens, such as website-brief.</small>
+  </div>}
+  <div class="owner-field">
+    <label for="draft-description">Summary</label>
+    <textarea id="draft-description" name="description" rows="2" maxlength="320">{description}</textarea>
+  </div>
+  <div class="owner-field">
+    <label for="draft-body">Introduction</label>
+    <textarea id="draft-body" name="body" rows="4" maxlength="8000">{body}</textarea>
+  </div>
+</div>
+{showSections && <section class="owner-panel owner-panel-pad" id="sections" aria-labelledby="sections-heading">
+  <h2 id="sections-heading">Custom text sections</h2>
+  <p class="owner-muted">Give each section a short heading. Use a blank line between paragraphs.</p>
+  <div class="owner-section-fields" data-section-list>
+    {sections.map(section => (
+      <fieldset class="owner-field-panel" data-content-section>
+        <legend>Content section</legend>
+        <label class="owner-field"><span class="owner-label">Section heading</span><input data-heading required maxlength="150" value={section.heading} /></label>
+        <label class="owner-field"><span class="owner-label">Paragraphs</span><textarea data-paragraphs rows="5" required maxlength="8000">{section.paragraphs.join('\n\n')}</textarea></label>
+        <div><button class="owner-btn" data-remove-section type="button">Remove section</button></div>
+      </fieldset>
+    ))}
+  </div>
+  <template data-section-template>
+    <fieldset class="owner-field-panel" data-content-section>
+      <legend>Content section</legend>
+      <label class="owner-field"><span class="owner-label">Section heading</span><input data-heading required maxlength="150" /></label>
+      <label class="owner-field"><span class="owner-label">Paragraphs</span><textarea data-paragraphs rows="5" required maxlength="8000"></textarea></label>
+      <div><button class="owner-btn" data-remove-section type="button">Remove section</button></div>
+    </fieldset>
+  </template>
+  <button class="owner-btn" data-add-section type="button"><span aria-hidden="true">+</span> Add section</button>
+</section>}

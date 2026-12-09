@@ -1,0 +1,27 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import '../../styles/editorial.css';
+
+interface Props {
+  unavailable?: boolean;
+}
+const { unavailable = false } = Astro.props;
+const title = unavailable ? 'Page temporarily unavailable' : 'Page not found';
+const description = unavailable
+  ? 'Please try again in a moment, or get in touch if you need help.'
+  : 'This page may have moved or the link may be out of date. Start again from Home or browse our services.';
+---
+
+<PublicLayout title={title} description={description} noIndex>
+  <section class="ed-state wrap">
+    <div>
+      <h1>{title}</h1>
+      <p class="ed-lead">{description}</p>
+      <div class="ed-actions">
+        <a class="button primary" href="/">Go to Home</a>
+        <a class="button" href="/services/">Browse services</a>
+        <a class="ed-link" href="/contact/">Contact NYCO</a>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

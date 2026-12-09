@@ -1,0 +1,170 @@
+---
+import '../styles/global.css';
+import Icon from '../components/Icon.astro';
+import { getPublicNavigation } from '../lib/server/public-navigation';
+import { mediaUrl } from '../lib/server/media';
+
+interface Props {
+  title: string;
+  description?: string;
+  nav?: string;
+  noIndex?: boolean;
+  hasInsights?: boolean;
+}
+const { title, description, nav, noIndex, hasInsights } = Astro.props;
+const path = nav ?? Astro.url.pathname;
+const canonicalPath = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
+const canonical = new URL(canonicalPath, 'https://nyco.company').href;
+const { primary: topLinks, serviceLinks, explore, brand, pages } = await getPublicNavigation(Astro.locals, hasInsights);
+const current = pages.find(page => page.path === canonicalPath);
+const seo = current?.seo;
+const headingTitle = seo?.title || title;
+const pageTitle = headingTitle === brand.displayName || headingTitle.endsWith(` | ${brand.displayName}`)
+  ? headingTitle : `${headingTitle} | ${brand.displayName}`;
+const indexable = !Astro.locals.localPreview && !Astro.locals.previewFrame && !noIndex && (Astro.response.status ?? 200) < 400;
+const descriptionText = description || current?.description;
+const socialTitle = seo?.socialTitle || pageTitle;
+const socialDescription = seo?.socialDescription || descriptionText;
+const socialImage = seo?.socialImageId ? new URL(mediaUrl({}, seo.socialImageId), canonical).href : null;
+const favicon = brand.faviconId ? mediaUrl(Astro.locals, brand.faviconId, 'thumb') : '/favicon.svg';
+const isCurrent = (href: string) => path === href.slice(0, -1) || path.startsWith(href);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f4f1" />
+    <title>{pageTitle}</title>
+    {descriptionText && <meta name="description" content={descriptionText} />}
+    {indexable ? (
+      <>
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content={current?.type === 'article' ? 'article' : 'website'} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:title" content={socialTitle} />
+        {socialDescription && <meta property="og:description" content={socialDescription} />}
+        {socialImage && <meta property="og:image" content={socialImage} />}
+        <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
+      </>
+    ) : <meta name="robots" content="noindex, nofollow" />}
+    <link rel="icon" href={favicon} />
+    <link rel="preload" href="/fonts/general-sans.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-row">
+        <details class="mobile-menu">
+          <summary aria-label="Site menu"><Icon name="menu" size={22} /></summary>
+          <nav aria-label="Mobile navigation">
+            {topLinks.map(link => (
+              <a href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>{link.label}</a>
+            ))}
+          </nav>
+        </details>
+        <a class="wordmark" href="/" aria-label={`${brand.displayName} home`}>
+          {brand.logoId ? <img src={mediaUrl(Astro.locals, brand.logoId, 'thumb')} alt="" /> : brand.displayName}
+        </a>
+        <nav class="desktop-nav" aria-label="Primary navigation">
+          {topLinks.map(link => (
+            <a href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>{link.label}</a>
+          ))}
+        </nav>
+        <a class="masthead-action button primary" href="/contact/" aria-current={isCurrent('/contact/') ? 'page' : undefined}>{brand.ctaLabel}</a>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1"><slot /></main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="wordmark" href="/" aria-label={`${brand.displayName} home`}>{brand.displayName}</a>
+            {brand.tagline && <p>{brand.tagline}</p>}
+            {brand.contactLinks.length > 0 && <ul class="footer-contacts">{brand.contactLinks.map(link => <li><a href={link.href}>{link.label}</a></li>)}</ul>}
+          </div>
+          <nav aria-label="Services">
+            <strong>Services</strong>
+            {serviceLinks.map(link => <a href={link.href}>{link.label}</a>)}
+          </nav>
+          <nav aria-label="Explore">
+            <strong>Explore</strong>
+            {explore.map(link => <a href={link.href}>{link.label}</a>)}
+          </nav>
+        </div>
+        <div class="footer-bottom">© {brand.displayName}</div>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .masthead { position: relative; z-index: 1; border-bottom: 1px solid var(--line); }
+  .masthead-row { display: flex; align-items: center; gap: 12px; min-height: 72px; }
+  .wordmark {
+    color: var(--ink);
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -.055em;
+    text-decoration: none;
+  }
+  .desktop-nav { display: none; }
+  .wordmark img { display: block; max-width: 135px; max-height: 40px; width: auto; object-fit: contain; }
+  .masthead-action { margin-left: auto; font-size: .9rem; }
+  .mobile-menu summary {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    min-width: 44px;
+    min-height: 48px;
+    margin-left: -10px;
+  }
+  .mobile-menu summary::-webkit-details-marker { display: none; }
+  .mobile-menu nav {
+    position: absolute;
+    inset: 100% 0 auto;
+    display: grid;
+    border-block: 1px solid var(--line);
+    background: var(--cotton);
+    padding: 8px var(--margin);
+  }
+  .mobile-menu nav a {
+    display: block;
+    padding-block: 12px;
+    text-decoration: none;
+  }
+  .mobile-menu nav a + a { border-top: 1px solid var(--line); }
+  nav a[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--coral); }
+  .site-footer { border-top: 1px solid var(--line); background: var(--felt); }
+  .footer-top { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 20px; padding-block: 38px; }
+  .footer-brand { grid-column: 1 / -1; }
+  .footer-brand p { margin-top: 12px; max-width: 29ch; color: var(--muted); }
+  .footer-contacts { margin: 14px 0 0; padding: 0; list-style: none; display: flex; gap: 12px; flex-wrap: wrap; }
+  .footer-top nav { display: grid; align-content: start; }
+  .footer-top nav strong { margin-bottom: 8px; font-size: .9rem; }
+  .footer-top nav a { min-height: 38px; padding-block: 8px; color: var(--muted); font-size: .9rem; text-decoration: none; }
+  .footer-top nav a:hover { color: var(--ink); text-decoration: underline; }
+  .footer-bottom { padding-block: 20px 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
+  @media (max-width: 767px) {
+    .masthead-action.button {
+      border: 0;
+      padding-inline: 2px;
+      background: none;
+      color: var(--ink);
+      text-decoration: underline;
+      text-decoration-color: var(--coral);
+    }
+  }
+  @media (min-width: 768px) {
+    .masthead-row { display: grid; grid-template-columns: 1fr auto 1fr; min-height: 81px; }
+    .masthead-row > .wordmark { justify-self: start; }
+    .masthead-action { justify-self: end; margin: 0; }
+    .mobile-menu { display: none; }
+    .desktop-nav { display: flex; gap: 34px; }
+    .desktop-nav a { color: var(--muted); font-weight: 500; font-size: .9rem; text-decoration: none; padding-block: 12px; }
+    .desktop-nav a:hover, .desktop-nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; }
+    .footer-top { grid-template-columns: 2fr 1fr 1fr; gap: 24px; padding-block: 47px 38px; }
+    .footer-brand { grid-column: auto; }
+  }
+</style>

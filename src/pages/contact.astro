@@ -1,0 +1,231 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Icon from '../components/Icon.astro';
+import { getPublicForm, getPublicPage } from '../lib/server/store';
+import { pageComposition } from '../data/page-compositions';
+
+const [formResult, pageResult] = await Promise.allSettled([
+  getPublicForm(Astro.locals),
+  getPublicPage(Astro.locals, '/contact/'),
+]);
+const config = formResult.status === 'fulfilled' ? formResult.value : null;
+const page = pageResult.status === 'fulfilled' ? pageResult.value : null;
+const available = Boolean(config && (page || Astro.locals.localPreview));
+const enabled = Boolean(available && config?.enabled);
+if (!available) Astro.response.status = 503;
+if (available && page && config?.releaseGeneration === page.releaseGeneration) {
+  Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+  Astro.response.headers.set('Cache-Control', 'no-store');
+}
+const fallback = config?.fallbackEmail || Astro.locals.fallbackEmail;
+const singleParam = (key: string) => {
+  const values = Astro.url.searchParams.getAll(key);
+  return values.length === 1 ? values[0] : null;
+};
+const intent = singleParam('intent') === 'consultation' ? 'consultation' : 'project';
+const service = config?.services.find(choice => choice.code === singleParam('service'))?.code ?? 'not-sure';
+const title = page?.title ?? 'Start a project';
+const intro = page?.body || 'Tell us what you’re building or what you’d like to improve. We’ll read your brief and follow up by email.';
+const contentSections = pageComposition('/contact/', page?.composition).sections.filter(section => section.visible);
+const submitLabel = config?.submitLabel || 'Send inquiry';
+---
+<PublicLayout title={title} description={page?.description || intro}>
+  <section class="wrap contact">
+    <div class="contact-intro">
+      <h1>{title}</h1>
+      <p class="intro-copy">{intro}</p>
+      {contentSections.map(section => section.id === 'notes' ? (
+        <ul class="contact-notes">{section.items.map(item => <li><Icon name="check" size={20} /> <span>{item.description}</span></li>)}</ul>
+      ) : section.id === 'intro' ? page?.sections.map(block => (
+        <section class="contact-section"><h2>{block.heading}</h2>{block.paragraphs.map(paragraph => <p>{paragraph}</p>)}</section>
+      )) : null)}
+      {fallback && (
+        <aside class="fallback" aria-labelledby="fallback-title">
+          <h2 id="fallback-title">Prefer email?</h2>
+          <a href={`mailto:${fallback}`}>{fallback}</a>
+          {Astro.locals.localPreview && <small>Example address for local preview.</small>}
+        </aside>
+      )}
+    </div>
+
+    <div class="contact-panel">
+      <div id="contact-unavailable" class="state-panel" hidden={enabled}>
+        <h2>{available ? 'The inquiry form is closed' : 'The inquiry form is temporarily unavailable'}</h2>
+        <p>{fallback ? 'You can still reach us by email.' : 'Please check back later.'}</p>
+        {fallback && <a href={`mailto:${fallback}`}>{fallback}</a>}
+      </div>
+
+      {enabled && config && (
+        <>
+          <p class="noscript" id="form-js-fallback">{Astro.locals.previewFrame ? 'Preview only. Submissions are disabled.' : 'The form requires JavaScript. You can send your inquiry by email.'}</p>
+          <div id="form-issues" class="form-issues" tabindex="-1" hidden>
+            <h2>Check your inquiry</h2>
+            <ul id="form-issue-links"></ul>
+          </div>
+          <div id="contact-status" class="contact-status" role="status" tabindex="-1"></div>
+          <form id="inquiry-form" method="post" action="/api/v1/inquiries" novalidate
+            data-revision={config.configRevision} data-confirmation={config.confirmation}
+            data-submit-label={submitLabel} data-template-preview={Astro.locals.previewFrame ? 'yes' : undefined}>
+            <p id="contact-form-note" class="field-help">{config.formNote}</p>
+            <fieldset class="form-fields" id="form-fields">
+              <div class="field">
+                <label for="field-name"><span data-label="name">{config.labels.name}</span> <span aria-hidden="true">*</span></label>
+                <input id="field-name" name="name" autocomplete="name" required aria-describedby="help-name error-name" />
+                <p class="field-help" id="help-name">{config.help.name}</p>
+                <p class="field-error" id="error-name"></p>
+              </div>
+              <div class="field">
+                <label for="field-email"><span data-label="email">{config.labels.email}</span> <span aria-hidden="true">*</span></label>
+                <input id="field-email" name="email" type="email" autocomplete="email" required aria-describedby="help-email error-email" />
+                <p class="field-help" id="help-email">{config.help.email}</p>
+                <p class="field-error" id="error-email"></p>
+              </div>
+              <div class="field" id="company-group" hidden={!config.showCompany}>
+                <label for="field-company"><span data-label="company">{config.labels.company}</span> <span class="muted">(optional)</span></label>
+                <input id="field-company" name="company" autocomplete="organization" disabled={!config.showCompany} aria-describedby="help-company error-company" />
+                <p class="field-help" id="help-company">{config.help.company}</p>
+                <p class="field-error" id="error-company"></p>
+              </div>
+
+              <fieldset class="field" id="field-intent" tabindex="-1" aria-describedby="help-intent error-intent">
+                <legend><span data-label="intent">{config.labels.intent}</span> <span aria-hidden="true">*</span></legend>
+                <p class="field-help" id="help-intent">{config.help.intent}</p>
+                <div class="intent-options">
+                  <label><input type="radio" name="intent" value="project" checked={intent === 'project'} required /> Project</label>
+                  <label><input type="radio" name="intent" value="consultation" checked={intent === 'consultation'} required /> Consultation</label>
+                </div>
+                <p class="field-error" id="error-intent"></p>
+              </fieldset>
+
+              <fieldset class="field" id="field-service" tabindex="-1" aria-describedby="help-service error-service">
+                <legend><span data-label="service">{config.labels.service}</span> <span aria-hidden="true">*</span></legend>
+                <p class="field-help" id="help-service">{config.help.service}</p>
+                <div class="service-options" id="service-options">
+                  {config.services.map(choice => (
+                    <label>
+                      <input type="radio" name="service" value={choice.code} checked={choice.code === service} required />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p class="field-error" id="error-service"></p>
+              </fieldset>
+
+              <div class="field">
+                <label for="field-description"><span data-label="description">{config.labels.description}</span> <span aria-hidden="true">*</span></label>
+                <textarea id="field-description" name="description" rows="4" required aria-describedby="help-description error-description"></textarea>
+                <p class="field-help" id="help-description">{config.help.description}</p>
+                <p class="field-error" id="error-description"></p>
+              </div>
+            </fieldset>
+
+            <div class="form-actions">
+              <button type="submit" id="send-inquiry" class="button primary" disabled>{submitLabel}</button>
+              <button type="button" id="reset-attempt" class="button" hidden>Start a new attempt</button>
+              <p class="privacy-note"><span id="contact-privacy-note">{config.privacyNote || 'Read how we handle your details in our'}</span> <a href="/privacy/">Privacy policy</a>.</p>
+            </div>
+          </form>
+          <section id="inquiry-success" class="state-panel success" tabindex="-1" hidden>
+            <Icon name="check-circle" size={34} />
+            <h2>Project inquiry received</h2>
+            <p id="inquiry-confirmation"></p>
+            <a class="button primary" href="/">Back to home</a>
+          </section>
+        </>
+      )}
+    </div>
+  </section>
+</PublicLayout>
+
+<script>
+  import '../lib/contact-client';
+</script>
+
+<style>
+  .contact {
+    display: grid;
+    align-items: start;
+    gap: 36px;
+    padding-block: 46px 64px;
+  }
+  .intro-copy { max-width: 35ch; margin-top: 16px; color: var(--muted); font-size: 1.125rem; }
+  .contact-notes { display: grid; gap: 13px; margin-block: 25px 0; padding: 0; list-style: none; }
+  .contact-notes li { display: flex; align-items: start; gap: 10px; color: var(--muted); }
+  .contact-notes :global(svg) { flex: 0 0 auto; margin-top: 2px; color: var(--coral); }
+  .fallback { margin-top: 28px; padding-block: 17px; border-block: 1px solid var(--line); }
+  .fallback h2, .contact-section h2 { margin-bottom: 7px; font-size: 1.125rem; }
+  .fallback small { display: block; margin-top: 5px; color: var(--muted); }
+  .contact-section { margin-top: 24px; }
+  .contact-section p + p { margin-top: 10px; }
+  .contact-panel { min-width: 0; }
+
+  .form-fields, .field { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
+  .form-fields { display: grid; gap: 21px; }
+  .field > label, .field > legend { display: block; margin-bottom: 7px; padding: 0; font-weight: 500; }
+  .field > :is(input, textarea) {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 13px;
+    border: 1px solid var(--control);
+    border-radius: var(--radius);
+    background: var(--cotton);
+  }
+  textarea { resize: vertical; }
+  .field-help, .field-error { margin-top: 6px; font-size: .875rem; }
+  .field-help { color: var(--muted); }
+  .field-error { color: var(--error); }
+  .field-help:empty, .field-error:empty { display: none; }
+  .field :is(input, textarea)[aria-invalid="true"] { border: 2px solid var(--error); padding: 9px 12px; }
+  .intent-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 8px; }
+  .intent-options, .service-options { margin-top: 8px; }
+  .intent-options label, .service-options :global(label) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px 11px;
+    cursor: pointer;
+    background: var(--cotton);
+    overflow-wrap: anywhere;
+  }
+  .intent-options label { border: 1px solid var(--control); border-radius: var(--radius); }
+  .service-options {
+    border: 1px solid var(--control);
+    border-radius: var(--radius);
+  }
+  .service-options :global(label + label) { border-top: 1px solid var(--line); }
+  .service-options :global(label:first-child) { border-radius: 7px 7px 0 0; }
+  .service-options :global(label:last-child) { border-radius: 0 0 7px 7px; }
+  .intent-options label:has(:checked), .service-options :global(label:has(:checked)) { background: var(--low); }
+  input[type="radio"], .service-options :global(input[type="radio"]) { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; accent-color: var(--coral); }
+
+  .form-actions { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; margin-top: 24px; }
+  .form-actions .button { width: 100%; }
+  .privacy-note { width: 100%; color: var(--muted); font-size: .875rem; }
+  .form-issues, .contact-status:not(:empty), .state-panel, .noscript {
+    border: 1px solid var(--control);
+    border-radius: var(--radius);
+    background: var(--low);
+    padding: 16px;
+  }
+  .form-issues, .contact-status:not(:empty), .noscript { margin-bottom: 18px; }
+  .form-issues { border-color: var(--error); color: var(--error); }
+  .form-issues h2 { font-size: 1.15rem; }
+  .form-issues ul { margin: 6px 0 0; padding-inline-start: 22px; }
+  .state-panel h2 { font-size: clamp(1.375rem, 3vw, 1.75rem); }
+  .state-panel p { margin-block: 10px; color: var(--muted); }
+  .state-panel.success { padding: 25px; background: var(--cotton); }
+  .success :global(svg) { color: var(--coral); margin-bottom: 14px; }
+  .success .button { margin-top: 8px; }
+
+  @media (min-width: 768px) {
+    .contact { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 36px; padding-block: 72px 88px; }
+    .contact-panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--cotton); padding: 24px; }
+    .form-actions .button { width: auto; }
+  }
+  @media (min-width: 1024px) {
+    .contact { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: clamp(48px, 8vw, 132px); padding-block: 88px 96px; }
+    .contact-panel { padding: 32px; }
+  }
+</style>

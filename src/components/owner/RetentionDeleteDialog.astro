@@ -1,0 +1,115 @@
+---
+interface Props {
+  id: string;
+  version: number;
+  retentionPath: string;
+  operationId?: string;
+}
+const { id, version, retentionPath, operationId } = Astro.props;
+const resumed = Boolean(operationId);
+const titleId = 'delete-title-' + id;
+const summaryId = 'delete-summary-' + id;
+---
+<div class="owner-delete-action" data-inquiry-delete data-id={id} data-version={version} data-operation={operationId} data-csrf={Astro.locals.csrfToken}>
+  <button class="owner-btn owner-danger" data-delete-open type="button">{resumed ? 'Resume deletion' : 'Delete inquiry'}</button>
+  <p class="owner-form-status" data-delete-result role="status" tabindex="-1" hidden></p>
+  <noscript><p>Turn on JavaScript to request deletion.</p></noscript>
+  <dialog class="owner-confirm" aria-labelledby={titleId} aria-describedby={summaryId} data-delete-dialog>
+    <h2 id={titleId}>{resumed ? 'Finish this deletion?' : 'Permanently delete this inquiry?'}</h2>
+    <p id={summaryId}>{resumed
+      ? 'Resume the recorded request. The inquiry stays out of the inbox while the workspace confirms deletion.'
+      : 'This removes the inquiry and its notification entry from the live workspace.'}</p>
+    <p>{resumed
+      ? 'Keep any separate backup and email follow-up in the retention record.'
+      : 'Existing backups and email copies follow their own retention schedules. The recovery process uses a deletion record to keep the inquiry out of restored data.'}</p>
+    <label class="owner-check">
+      <input type="checkbox" data-delete-confirm />
+      <span>{resumed ? 'I confirm this deletion should continue.' : 'I’ve reviewed the policy and checked for copies that need separate follow-up.'}</span>
+    </label>
+    <div class="owner-actions">
+      <form method="dialog"><button class="owner-btn" data-delete-cancel type="submit" autofocus>{resumed ? 'Cancel' : 'Keep inquiry'}</button></form>
+      <button class="owner-btn owner-danger" data-delete-submit type="button">{resumed ? 'Retry deletion' : 'Delete inquiry'}</button>
+    </div>
+    <p class="owner-form-status" role="status" data-delete-status></p>
+    <a data-delete-reload href={retentionPath} hidden>Reload retention review</a>
+  </dialog>
+</div>
+<script>
+  import { ownerError, ownerMutation, setStatus } from '../../lib/owner/client';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-inquiry-delete]')) {
+    const open = root.querySelector<HTMLButtonElement>('[data-delete-open]')!;
+    const dialog = root.querySelector<HTMLDialogElement>('[data-delete-dialog]')!;
+    const heading = dialog.querySelector<HTMLElement>('h2')!;
+    const confirm = root.querySelector<HTMLInputElement>('[data-delete-confirm]')!;
+    const cancel = root.querySelector<HTMLButtonElement>('[data-delete-cancel]')!;
+    const submit = root.querySelector<HTMLButtonElement>('[data-delete-submit]')!;
+    const feedback = root.querySelector<HTMLElement>('[data-delete-status]')!;
+    const outcome = root.querySelector<HTMLElement>('[data-delete-result]')!;
+    const reload = root.querySelector<HTMLAnchorElement>('[data-delete-reload]')!;
+    const endpoint = '/api/v1/admin/inquiries/' + encodeURIComponent(root.dataset.id ?? '');
+    const mutation = ownerMutation<{ deleted: boolean }>(root.dataset.csrf ?? '', root.dataset.operation);
+    let deleting = false;
+
+    open.addEventListener('click', () => {
+      if (root.closest('[data-inquiry-in-flight]')) return;
+      confirm.checked = false;
+      dialog.showModal();
+    });
+    dialog.addEventListener('cancel', event => {
+      if (deleting) event.preventDefault();
+    });
+
+    submit.addEventListener('click', async () => {
+      if (deleting) return;
+      if (!confirm.checked) {
+        setStatus(feedback, 'Confirm the retention checks to continue.', true);
+        confirm.focus();
+        return;
+      }
+      deleting = true;
+      root.closest('[data-inquiry-operations]')?.setAttribute('data-inquiry-in-flight', '');
+      cancel.disabled = true;
+      confirm.disabled = true;
+      submit.setAttribute('aria-disabled', 'true');
+      setStatus(feedback, 'Confirming deletion…');
+      const result = await mutation(endpoint, 'DELETE', { confirm: true }, root.dataset.version);
+      if (result.ok && result.data.deleted === true) {
+        dialog.close();
+        open.remove();
+        outcome.hidden = false;
+        setStatus(outcome, 'Inquiry deletion confirmed.');
+        outcome.focus();
+        root.dispatchEvent(new CustomEvent('nyco:inquiry-deleted', { bubbles: true }));
+        return;
+      }
+
+      const pending = !result.ok && result.code === 'deletion_pending';
+      const uncertain = result.ok || (!result.ok && result.unknown);
+      setStatus(feedback, pending
+        ? uncertain
+          ? 'Deletion is pending. Retry this request to verify the deletion journal, or open retention review to check its status.'
+          : 'Deletion is pending. Open retention review to continue the recorded request.'
+        : uncertain
+          ? 'Deletion could not be confirmed. Retry this same request, or reload retention review to check its status.'
+          : ownerError(result.ok ? 'deletion_conflict' : result.code), true);
+      if (pending) {
+        heading.textContent = 'Resume this deletion?';
+        open.textContent = uncertain ? 'Resume deletion' : 'Check deletion status';
+        cancel.textContent = 'Close';
+        outcome.hidden = false;
+        setStatus(outcome, uncertain ? 'Deletion pending. Retry this request or open retention review.' : 'Deletion pending. Open retention review to continue.');
+        confirm.closest('label')?.toggleAttribute('hidden', !uncertain);
+        submit.hidden = !uncertain;
+        root.dispatchEvent(new CustomEvent('nyco:inquiry-deletion-pending', { bubbles: true }));
+      }
+      if (uncertain) submit.textContent = 'Retry deletion';
+      reload.hidden = false;
+      deleting = false;
+      root.closest('[data-inquiry-operations]')?.removeAttribute('data-inquiry-in-flight');
+      cancel.disabled = false;
+      confirm.disabled = false;
+      submit.removeAttribute('aria-disabled');
+    });
+  }
+</script>

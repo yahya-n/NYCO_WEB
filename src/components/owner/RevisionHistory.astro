@@ -1,0 +1,205 @@
+---
+import { listRevisions } from '../../lib/server/store';
+import { ownerDate } from '../../lib/owner/view';
+
+interface Props {
+  itemId: string;
+  allowRecovery?: boolean;
+}
+const { itemId, allowRecovery = false } = Astro.props;
+const locals = Astro.locals;
+const base = locals.ownerBase;
+const history = await listRevisions(locals, itemId).catch(() => null);
+const requestedApproval = Astro.url.searchParams.get('approve');
+---
+<details id="revision-history" class="owner-panel owner-panel-pad owner-revision-history" open={Boolean(requestedApproval || history?.some(revision => revision.isDraft && revision.approvalStatus === 'unreviewed'))}>
+  <summary>Revision history</summary>
+  {!history ? <p class="owner-muted">Revision history is temporarily unavailable.</p> : history.length === 0 ? (
+    <p class="owner-muted">No saved revisions are available.</p>
+  ) : (
+    <ul class="owner-list">
+      {history.map(revision => (
+        <li data-revision-row>
+          <div>
+            <div class="owner-row-title">
+              <strong class="owner-mono">Version {revision.version}</strong>
+              <span data-revision-state hidden={!revision.isPublished && !revision.isDraft && !revision.revoked} class="owner-badge" data-state={revision.revoked ? 'issue' : revision.isPublished ? 'published' : 'draft'}>{revision.revoked ? 'Withdrawn' : revision.isPublished ? 'Active release' : 'Saved draft'}</span>
+              <span class="owner-badge" data-approval-state data-state={revision.approvalStatus === 'approved' ? 'published' : revision.revoked ? 'issue' : 'draft'}>
+                {revision.approvalStatus === 'approved' ? revision.approval?.previewOnly ? 'Approved for local preview' : 'Approved' : revision.approvalStatus === 'synthetic' ? 'Local preview fixture' : revision.revoked ? 'Ineligible' : 'Approval needed'}
+              </span>
+            </div>
+            <p>{ownerDate(revision.savedAt)}</p>
+            {revision.approval && <p class="owner-muted">Approval {revision.approval.reference} · {ownerDate(revision.approval.approvedAt)}</p>}
+          </div>
+          <div class="owner-form-footer">
+            <a href={base + '/preview/' + encodeURIComponent(revision.id) + '/'}>Preview<span class="owner-visually-hidden"> version {revision.version}</span></a>
+            {(revision.approvalStatus === 'unreviewed' || (locals.localPreview && revision.approvalStatus === 'synthetic')) && (
+              <button class="owner-btn owner-primary" type="button" data-approve-open>Approve this revision<span class="owner-visually-hidden"> version {revision.version}</span></button>
+            )}
+            {allowRecovery && revision.eligible && !revision.isDraft && !revision.isPublished && (
+              <a href={base + '/publish/?recovery=' + encodeURIComponent(revision.id)} data-recover-revision>Review recovery<span class="owner-visually-hidden"> of version {revision.version}</span></a>
+            )}
+            {locals.dispositionDb && (revision.eligible || revision.revoked) && (
+              <button class="owner-btn owner-danger" type="button" data-withdraw-open>{revision.revoked ? 'Verify withdrawal journal' : 'Withdraw'}<span class="owner-visually-hidden"> for version {revision.version}</span></button>
+            )}
+          </div>
+          {(revision.approvalStatus === 'unreviewed' || (locals.localPreview && revision.approvalStatus === 'synthetic')) && (
+            <>
+              <p class="owner-form-status" role="status" data-approve-result tabindex="-1" hidden></p>
+              <dialog class="owner-confirm" data-approve-dialog data-revision={revision.id} data-version={revision.version}
+                data-csrf={locals.csrfToken} aria-labelledby={'approve-' + revision.id}>
+                <h2 id={'approve-' + revision.id}>Approve version {revision.version}?</h2>
+                <p>Approval covers this saved version of <strong>{revision.title}</strong>. Publish review and activation are separate actions.</p>
+                <div class="owner-field">
+                  <label for={'approval-ref-' + revision.id}>Approval reference</label>
+                  <input id={'approval-ref-' + revision.id} type="text" data-approve-ref maxlength="120" autocomplete="off" placeholder="E.g. EDITORIAL-104" />
+                </div>
+                <label class="owner-check"><input type="checkbox" data-approve-confirm /> I reviewed the saved copy, links, disclosures and permissions that apply to this revision.</label>
+                <div class="owner-actions">
+                  <form method="dialog"><button class="owner-btn" data-approve-cancel type="submit" autofocus>Cancel</button></form>
+                  <button class="owner-btn owner-primary" type="button" data-approve-submit>Approve and record</button>
+                </div>
+                <p class="owner-form-status" data-approve-status role="status"></p>
+              </dialog>
+            </>
+          )}
+          {locals.dispositionDb && (revision.eligible || revision.revoked) && (
+            <>
+              <p class="owner-form-status" role="status" data-withdraw-result tabindex="-1" hidden></p>
+              <dialog class="owner-confirm" data-withdraw-dialog data-revision={revision.id} data-verify={revision.revoked ? 'yes' : undefined} data-csrf={locals.csrfToken} aria-labelledby={'withdraw-' + revision.id}>
+                <h2 id={'withdraw-' + revision.id}>{revision.revoked ? 'Verify withdrawal of version ' : 'Withdraw version '}{revision.version}?</h2>
+                <p>{revision.revoked
+                  ? 'Confirm the existing withdrawal in the recovery journal. The revision remains blocked from publishing and recovery.'
+                  : revision.isPublished
+                    ? 'This can remove the active revision from the website immediately. The withdrawn revision becomes ineligible for recovery and publication.'
+                    : 'The revision will become ineligible for recovery and publication.'}</p>
+                <label class="owner-check"><input type="checkbox" data-withdraw-confirm /><span>{revision.revoked ? 'I confirm this withdrawal should be verified.' : 'I confirm this revision should be withdrawn.'}</span></label>
+                <div class="owner-actions">
+                  <form method="dialog"><button class="owner-btn" type="submit" data-withdraw-cancel autofocus>{revision.revoked ? 'Cancel' : 'Keep revision'}</button></form>
+                  <button class="owner-btn owner-danger" type="button" data-withdraw-submit>{revision.revoked ? 'Verify withdrawal' : 'Withdraw revision'}</button>
+                </div>
+                <p class="owner-form-status" role="status" data-withdraw-status></p>
+              </dialog>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+</details>
+<script>
+  import { ownerError, ownerMutation, setStatus } from '../../lib/owner/client';
+
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('[data-approve-dialog]')) {
+    const row = dialog.closest('[data-revision-row]')!;
+    const open = row.querySelector<HTMLButtonElement>('[data-approve-open]')!;
+    const submit = dialog.querySelector<HTMLButtonElement>('[data-approve-submit]')!;
+    const cancel = dialog.querySelector<HTMLButtonElement>('[data-approve-cancel]')!;
+    const reference = dialog.querySelector<HTMLInputElement>('[data-approve-ref]')!;
+    const confirm = dialog.querySelector<HTMLInputElement>('[data-approve-confirm]')!;
+    const status = dialog.querySelector<HTMLElement>('[data-approve-status]')!;
+    const result = row.querySelector<HTMLElement>('[data-approve-result]')!;
+    const badge = row.querySelector<HTMLElement>('[data-approval-state]')!;
+    const mutation = ownerMutation<{ revisionId: string; approval: { reference: string; approvedAt: string; previewOnly?: true } }>(dialog.dataset.csrf ?? '');
+    let busy = false;
+    open.addEventListener('click', () => dialog.showModal());
+    dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+    submit.addEventListener('click', async () => {
+      if (busy) return;
+      const approvalRef = reference.value.trim();
+      const validRef = /^[A-Za-z0-9][A-Za-z0-9._:/-]{1,119}$/.test(approvalRef);
+      if (!validRef || !confirm.checked) {
+        setStatus(status, 'Enter an approval reference and confirm your review.', true);
+        (validRef ? confirm : reference).focus();
+        return;
+      }
+      busy = true;
+      cancel.disabled = true;
+      submit.disabled = true;
+      setStatus(status, 'Recording approval…');
+      const reply = await mutation(`/api/v1/admin/revisions/${encodeURIComponent(dialog.dataset.revision ?? '')}/approve`,
+        'POST', { approvalRef, confirm: true }, dialog.dataset.version);
+      busy = false;
+      submit.disabled = false;
+      cancel.disabled = false;
+      if (reply.ok) {
+        dialog.close();
+        badge.textContent = reply.data.approval.previewOnly ? 'Approved for local preview' : 'Approved';
+        badge.dataset.state = 'published';
+        open.remove();
+        result.hidden = false;
+        setStatus(result, `Approval ${reply.data.approval.reference} recorded. Continue to Publish review when ready.`);
+        result.focus();
+        row.dispatchEvent(new CustomEvent('nyco:revision-approved', { bubbles: true, detail: reply.data.revisionId }));
+        return;
+      }
+      const issues = Object.values(reply.fieldErrors ?? {});
+      setStatus(status, issues.length ? issues.join(' ') : ownerError(reply.code, reply.unknown), true);
+    });
+  }
+
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('[data-withdraw-dialog]')) {
+    const row = dialog.closest('[data-revision-row]')!;
+    const open = row.querySelector<HTMLButtonElement>('[data-withdraw-open]')!;
+    const cancel = dialog.querySelector<HTMLButtonElement>('[data-withdraw-cancel]')!;
+    const confirm = dialog.querySelector<HTMLInputElement>('[data-withdraw-confirm]')!;
+    const submit = dialog.querySelector<HTMLButtonElement>('[data-withdraw-submit]')!;
+    const status = dialog.querySelector<HTMLElement>('[data-withdraw-status]')!;
+    const outcome = row.querySelector<HTMLElement>('[data-withdraw-result]')!;
+    const state = row.querySelector<HTMLElement>('[data-revision-state]')!;
+    const mutation = ownerMutation<{ withdrawn: boolean }>(dialog.dataset.csrf ?? '');
+    const verifying = dialog.dataset.verify === 'yes';
+    let submitting = false;
+
+    open.addEventListener('click', () => {
+      confirm.checked = false;
+      dialog.showModal();
+    });
+    dialog.addEventListener('cancel', event => {
+      if (submitting) event.preventDefault();
+    });
+    submit.addEventListener('click', async () => {
+      if (submitting) return;
+      if (!confirm.checked) {
+        setStatus(status, 'Complete the confirmation before continuing.', true);
+        confirm.focus();
+        return;
+      }
+      submitting = true;
+      cancel.disabled = true;
+      confirm.disabled = true;
+      submit.setAttribute('aria-disabled', 'true');
+      setStatus(status, verifying ? 'Verifying the recovery journal…' : 'Confirming revision withdrawal…');
+      const result = await mutation('/api/v1/admin/recovery/withdraw', 'POST', { revisionId: dialog.dataset.revision, confirm: true });
+      if (result.ok && result.data.withdrawn === true) {
+        dialog.close();
+        row.querySelector('[data-recover-revision]')?.remove();
+        row.querySelector('[data-approve-open]')?.remove();
+        const approval = row.querySelector<HTMLElement>('[data-approval-state]');
+        if (approval) {
+          approval.textContent = 'Ineligible';
+          approval.dataset.state = 'issue';
+        }
+        open.remove();
+        state.textContent = 'Withdrawn';
+        state.dataset.state = 'issue';
+        state.hidden = false;
+        outcome.hidden = false;
+        setStatus(outcome, verifying ? 'Withdrawal verified in the recovery journal.' : 'Revision withdrawal confirmed.');
+        outcome.focus();
+        row.dispatchEvent(new CustomEvent('nyco:revision-withdrawn', { bubbles: true, detail: dialog.dataset.revision }));
+        return;
+      }
+      if (result.ok || result.unknown) {
+        setStatus(status, 'Withdrawal could not be confirmed. Retry this same request to verify the recovery journal.', true);
+        submit.textContent = verifying ? 'Retry verification' : 'Retry withdrawal';
+      } else {
+        setStatus(status, ownerError(result.code), true);
+      }
+      submitting = false;
+      cancel.disabled = false;
+      confirm.disabled = false;
+      submit.removeAttribute('aria-disabled');
+    });
+  }
+</script>

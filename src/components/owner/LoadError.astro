@@ -1,0 +1,9 @@
+---
+const { retry = Astro.url.pathname } = Astro.props;
+Astro.response.status = 503;
+---
+<div class="owner-panel owner-empty" role="status">
+  <h2>Workspace temporarily unavailable</h2>
+  <p>We couldn’t read the latest workspace data. Try loading this page again.</p>
+  <a class="owner-btn" href={retry}>Reload page</a>
+</div>

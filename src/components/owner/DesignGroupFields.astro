@@ -1,0 +1,36 @@
+---
+import type { PageDesignGroup, PageSectionDefinition } from '../../data/page-compositions';
+import DesignItemFields from './DesignItemFields.astro';
+import DesignRowActions from './DesignRowActions.astro';
+
+interface Props {
+  group?: PageDesignGroup;
+  definition: PageSectionDefinition;
+  directory?: boolean;
+  sharedFaq?: boolean;
+}
+const { group, definition, directory = false, sharedFaq = false } = Astro.props;
+---
+<fieldset class="owner-field-panel" data-design-entry>
+  <legend>{sharedFaq ? 'Category' : 'Service group'}</legend>
+  <label class="owner-field">
+    <span class="owner-label">{sharedFaq ? 'Category heading' : 'Group heading'}</span>
+    <input data-design-field="title" required maxlength="150" value={group?.title} />
+  </label>
+  {(directory || sharedFaq) && <label class="owner-field">
+    <span class="owner-label">Introduction</span>
+    <textarea data-design-field="description" rows="2" maxlength="600">{group?.description}</textarea>
+  </label>}
+  {directory && <label class="owner-field">
+    <span class="owner-label">Group anchor</span>
+    <input data-design-field="anchor" maxlength="64" pattern="[a-z][a-z0-9-]*" value={group?.anchor} placeholder="build" />
+  </label>}
+  <div data-design-collection data-max={sharedFaq ? 15 : 10}>
+    <div class="owner-section-fields" data-design-list="items">
+      {(group?.items ?? []).map(item => <DesignItemFields {item} {definition} {sharedFaq} />)}
+    </div>
+    <template><DesignItemFields {definition} {sharedFaq} /></template>
+    <button type="button" class="owner-btn" data-design-add>{sharedFaq ? 'Add question' : 'Add service'}</button>
+  </div>
+  <DesignRowActions label={sharedFaq ? 'category' : 'group'} />
+</fieldset>

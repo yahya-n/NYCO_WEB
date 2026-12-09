@@ -1,0 +1,27 @@
+---
+import type { Service } from '../../data/editorial-services';
+
+interface Props {
+  service: Service;
+}
+const { service } = Astro.props;
+const offeringAnchors: Record<string, string> = {
+  'AI workflows with human review': 'ai-workflows',
+  'Digital products': 'digital-products',
+  'SaaS products and services': 'saas-products',
+};
+---
+
+<section class="wrap ed-section ed-service-offerings" aria-labelledby="offerings-title">
+  <h2 id="offerings-title">{service.offeringsTitle}</h2>
+  <div class:list={['ed-offerings', { 'ed-offerings-four': service.offerings.length === 4 }]}>
+    {service.offerings.map(({ title, description, checks }) => (
+      <article class="ed-card" id={offeringAnchors[title]}>
+        <h3>{title}</h3>
+        <p>{description}</p>
+        {checks && <ul class="ed-tick-list">{checks.map((check) => <li><span aria-hidden="true">✓</span>{check}</li>)}</ul>}
+      </article>
+    ))}
+  </div>
+  <p class="ed-scope-note">{service.caveat}</p>
+</section>

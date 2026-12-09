@@ -1,0 +1,63 @@
+---
+import { env } from 'cloudflare:workers';
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import { getRecoveryTarget } from '../../../lib/server/recovery';
+
+if (!Astro.locals.recoveryMode) Astro.response.status = 404;
+const target = Astro.locals.recoveryMode ? await getRecoveryTarget(env).catch(() => null) : null;
+---
+<OwnerLayout title={Astro.locals.recoveryMode ? 'Recovery' : 'Page not found'} gateway>
+  {Astro.locals.recoveryMode ? (
+    <>
+      <PageHead title="Recovery" description="Reconcile the isolated copy against the current disposition journal." />
+      <section class="owner-panel owner-panel-pad" aria-labelledby="recovery-copy">
+        <h2 id="recovery-copy">Restore candidate</h2>
+        {target ? (
+          <>
+            <p class="owner-muted">Reconciliation reapplies inquiry deletions and content withdrawals, closes capture, and suppresses historical email attempts in the candidate database.</p>
+            {target.checkpoint.journal_sequence !== null && <p>Recorded journal sequence {target.checkpoint.journal_sequence}.</p>}
+            <form id="recovery-apply" class="owner-form" method="post" data-csrf={Astro.locals.csrfToken}>
+              <label class="owner-check"><input type="checkbox" required /> I verified the source and isolated restore database.</label>
+              <div class="owner-form-footer">
+                <button class="owner-btn owner-primary" type="submit" disabled>Reconcile restore candidate</button>
+                <p class="owner-form-status" role="status" data-result></p>
+              </div>
+            </form>
+          </>
+        ) : <p>The isolated restore target or disposition journal is unavailable.</p>}
+      </section>
+    </>
+  ) : <PageHead title="Page not found" />}
+</OwnerLayout>
+
+<script>
+  import { ownerMutation, setStatus } from '../../../lib/owner/client';
+
+  const form = document.querySelector<HTMLFormElement>('#recovery-apply');
+  if (form) {
+    const submit = form.querySelector<HTMLButtonElement>('button')!;
+    const status = form.querySelector<HTMLElement>('[data-result]')!;
+    const mutation = ownerMutation<{ journalSequence: number; deletedInquiries: number; suppressedNotifications: number }>(form.dataset.csrf ?? '');
+    submit.disabled = false;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled || !form.reportValidity()) return;
+      submit.disabled = true;
+      setStatus(status, 'Reconciling the isolated database…');
+      try {
+        const result = await mutation('/api/v1/admin/recovery/reconcile', 'POST', { confirm: true });
+        if (result.ok) {
+          const summary = result.data;
+          setStatus(status, `Reconciled through journal sequence ${summary.journalSequence}. Removed ${summary.deletedInquiries} archived inquiries and suppressed ${summary.suppressedNotifications} historical notifications. The candidate remains isolated for verification.`);
+        } else if (result.code === 'recovery_dispositions_pending') {
+          setStatus(status, 'Confirm pending inquiry deletions and content withdrawals in the journal before retrying. Keep the restore candidate isolated.', true);
+        } else {
+          setStatus(status, 'Reconciliation is unconfirmed. Keep the candidate isolated. Review the journal and retry.', true);
+        }
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+</script>

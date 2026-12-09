@@ -1,0 +1,56 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import PageState from '../components/editorial/PageState.astro';
+import NextStep from '../components/editorial/NextStep.astro';
+import StructuredSections from '../components/editorial/StructuredSections.astro';
+import { pageComposition } from '../data/page-compositions';
+import { getPublicPage } from '../lib/server/store';
+import '../styles/editorial.css';
+
+export const prerender = false;
+let unavailable = false;
+const page = await getPublicPage(Astro.locals, '/about/').catch(() => {
+  unavailable = true;
+  return null;
+});
+if (!page) Astro.response.status = unavailable ? 503 : 404;
+if (page && !Astro.locals.previewFrame) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+const design = pageComposition('/about/', page?.composition).sections.filter(section => section.visible);
+---
+
+{page ? (
+  <PublicLayout title={page.title} description={page.description}>
+    {design.map(section => {
+      if (section.id === 'hero') return <section class="wrap ed-hero">
+        <h1>{page.title}</h1>
+        <p class="ed-lead">{page.body || 'NYCO helps small businesses build clear websites and automate repetitive work. We also scope internal tools, digital products, and integrations when those are the right next step.'}</p>
+      </section>;
+      if (section.id === 'process') return <section class="wrap ed-section" aria-labelledby={section.heading ? 'checkpoint-title' : undefined}>
+        <div class="ed-prose ed-section-intro">
+          {section.heading && <h2 id="checkpoint-title">{section.heading}</h2>}
+          {section.description && <p>{section.description}</p>}
+        </div>
+        {section.items.length > 0 && <ol class="ed-checkpoints">
+          {section.items.map(item => (
+            <li class="ed-card">
+              <h3>{item.title}</h3>
+              {item.description && <p>{item.description}</p>}
+              {item.details && item.details.length > 0 && <dl>
+                {item.details.map(detail => <div>{detail.label && <dt>{detail.label}</dt>}<dd>{detail.value}</dd></div>)}
+              </dl>}
+            </li>
+          ))}
+        </ol>}
+      </section>;
+      if (section.id === 'principles') return <section class="wrap ed-section" aria-labelledby={section.heading ? 'terms-title' : undefined}>
+        {section.heading && <h2 id="terms-title">{section.heading}</h2>}
+        <div class="ed-working-grid">
+          {section.items.map(item => <div><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}</div>)}
+        </div>
+      </section>;
+      if (section.id === 'intro') return <StructuredSections sections={page.sections} />;
+      if (section.id === 'closing' && section.heading) return <NextStep boxed title={section.heading} description={section.description} buttons={section.buttons} />;
+      return null;
+    })}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}

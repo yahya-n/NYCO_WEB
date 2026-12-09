@@ -1,0 +1,48 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import InquiryTable from '../../../components/owner/InquiryTable.astro';
+import { getInquiry, listInquiries } from '../../../lib/server/store';
+import { inquiryStatuses } from '../../../lib/owner/view';
+
+const base = Astro.locals.ownerBase;
+const requested = Astro.url.searchParams.get('status');
+const selected = inquiryStatuses.find(([value]) => value === requested)?.[0];
+const after = Astro.url.searchParams.get('after');
+const path = base + '/inquiries/';
+const result = await (async () => {
+  const last = after ? await getInquiry(Astro.locals, after.slice(0, 64)) : null;
+  const records = await listInquiries(Astro.locals, selected, last ? { id: last.id, time: last.createdAt } : undefined);
+  return { records, next: records.length === 50 ? records.at(-1)?.id : undefined };
+})().catch(() => null);
+---
+<OwnerLayout title="Inquiries" active="Inquiries">
+  <PageHead title="Inquiries" description="Review and triage requests submitted through the Contact form.">
+    <div slot="actions" class="owner-actions">
+      <a class="owner-btn" href={base + '/settings/contact/'}>Contact form settings</a>
+      <a class="owner-btn owner-primary" href={path + 'retention/'}>Retention review <span aria-hidden="true">→</span></a>
+    </div>
+  </PageHead>
+  <nav aria-label="Filter inquiries" class="owner-filters">
+    <a href={path} aria-current={!selected ? 'page' : undefined}>All</a>
+    {inquiryStatuses.map(([status, label]) => <a href={path + '?status=' + status} aria-current={status === selected ? 'page' : undefined}>{label}</a>)}
+  </nav>
+  {!result ? <LoadError /> : (
+    <div class="owner-columns owner-columns-inbox">
+      <div>
+        <InquiryTable records={result.records} />
+        {(after || result.next) && (
+          <div class="owner-form-footer owner-list-link">
+            {after && <a href={path + (selected ? '?status=' + selected : '')}>Back to latest</a>}
+            {result.next && <a href={path + '?' + new URLSearchParams({ ...(selected ? { status: selected } : {}), after: result.next })}>Older inquiries <span aria-hidden="true">→</span></a>}
+          </div>
+        )}
+      </div>
+      <aside class="owner-panel owner-empty owner-inbox-overview" aria-label="Inquiry detail">
+        <h2>Select an inquiry</h2>
+        <p>Open a submission to read the brief, update its status and check the email notification state.</p>
+      </aside>
+    </div>
+  )}
+</OwnerLayout>

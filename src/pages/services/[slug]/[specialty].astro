@@ -1,0 +1,96 @@
+---
+import PublicLayout from '../../../layouts/PublicLayout.astro';
+import PageState from '../../../components/editorial/PageState.astro';
+import NextStep from '../../../components/editorial/NextStep.astro';
+import { editorialServices } from '../../../data/editorial-services';
+import { serviceSpecialties, specialtyPath } from '../../../data/service-specialties';
+import { getPublicPage } from '../../../lib/server/store';
+import { pageComposition, sharedFaqsFor } from '../../../data/page-compositions';
+import '../../../styles/editorial.css';
+
+const specialty = serviceSpecialties.find(item => item.parent === Astro.params.slug && item.slug === Astro.params.specialty);
+const parent = editorialServices.find(item => item.slug === specialty?.parent);
+let unavailable = false;
+const page = specialty ? await getPublicPage(Astro.locals, specialtyPath(specialty)).catch(() => {
+  unavailable = true;
+  return null;
+}) : null;
+if (!page) Astro.response.status = unavailable ? 503 : 404;
+if (page) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+const parentPath = `/services/${parent?.slug}/`;
+const composition = pageComposition(page?.path ?? '', page?.composition).sections.filter(section => section.visible);
+const faqPage = page ? await getPublicPage(Astro.locals, '/faq/').catch(() => null) : null;
+const shared = sharedFaqsFor(faqPage?.composition, page?.path ?? '');
+---
+
+{page && specialty && parent ? (
+  <PublicLayout title={page.title} description={page.description}>
+    {composition.map(section => {
+      switch (section.id) {
+    case 'hero': return <section class="wrap ed-hero ed-service-hero">
+      <nav class="ed-crumb" aria-label="Breadcrumb">
+        <a href="/services/">All services</a><span aria-hidden="true">/</span>
+        <a href={parentPath}>{parent.title}</a><span aria-hidden="true">/</span>
+        <span aria-current="page">{specialty.label}</span>
+      </nav>
+      <h1>{page.title}</h1>
+      <p class="ed-lead">{page.body || page.description}</p>
+      <div class="ed-actions">{section.buttons.map((button, index) => <a class:list={['button', { primary: index === 0 }]} href={button.href}>{button.label}</a>)}</div>
+    </section>;
+
+    case 'workflow': return <section class:list={['specialty-example', { 'digital-example': specialty.slug === 'digital-products' }]} aria-labelledby="specialty-example-title">
+      <div class="wrap specialty-grid">
+        <div>
+          <h2 id="specialty-example-title">{section.heading}</h2>
+          <p class="muted">Illustrative example</p>
+        </div>
+        <dl class="specialty-slip">
+          {section.items.map(item => <div><dt>{item.title}</dt><dd>{item.description}</dd></div>)}
+        </dl>
+      </div>
+    </section>;
+
+    case 'intro': return <div class="wrap ed-section specialty-sections">
+      {page.sections.map(({ heading, paragraphs }) => (
+        <section class="specialty-grid specialty-row">
+          <h2>{heading}</h2>
+          <div>{paragraphs.map(paragraph => <p>{paragraph}</p>)}</div>
+        </section>
+      ))}
+    </div>;
+
+    case 'faq': return section.items.length + shared.length > 0 && (
+      <section class="wrap ed-section ed-faq" aria-labelledby="specialty-faq-title">
+        <h2 id="specialty-faq-title">{section.heading}</h2>
+        <div>{[...section.items, ...shared].map(question => <details><summary>{question.title}</summary><p>{question.description}</p></details>)}</div>
+      </section>
+    );
+    case 'closing': return <NextStep title={section.heading} description={section.description} buttons={section.buttons} />;
+    }
+  })}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .specialty-example { padding-block: 48px; border-block: 1px solid var(--line); background: var(--low); }
+  .specialty-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 24px; align-items: start; }
+  .specialty-example p, .specialty-row p + p { margin-top: 10px; }
+  .specialty-slip { padding: 10px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--cotton); }
+  .specialty-slip div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 10px; padding-block: 16px; }
+  .specialty-slip div + div, .specialty-row { border-top: 1px solid var(--line); }
+  .specialty-slip dt { font-weight: 600; }
+  .specialty-slip dd, .specialty-row p { color: var(--muted); }
+  .specialty-row { padding-block: 24px; }
+  .specialty-row h2 { font-size: clamp(1.25rem, 3vw, 1.65rem); }
+  @media (min-width: 768px) {
+    .digital-example .specialty-grid { grid-template-columns: 1fr; }
+    .digital-example .specialty-slip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; }
+    .digital-example .specialty-slip div { display: block; padding: 22px; }
+    .digital-example .specialty-slip div + div { border-top: 0; border-left: 1px solid var(--line); }
+    .digital-example .specialty-slip dd { margin-top: 8px; }
+  }
+  @media (max-width: 767px) {
+    .specialty-grid, .specialty-slip div { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .specialty-slip { margin-top: 14px; padding-inline: 16px; }
+  }
+</style>

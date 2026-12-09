@@ -1,0 +1,86 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import PageState from '../../components/editorial/PageState.astro';
+import NextStep from '../../components/editorial/NextStep.astro';
+import StructuredSections from '../../components/editorial/StructuredSections.astro';
+import ServiceOfferings from '../../components/editorial/ServiceOfferings.astro';
+import ServiceExample from '../../components/editorial/ServiceExample.astro';
+import { editorialServices, type Service } from '../../data/editorial-services';
+import { serviceSpecialties, specialtyPath } from '../../data/service-specialties';
+import { pageComposition, sharedFaqsFor } from '../../data/page-compositions';
+import { getPublicPage } from '../../lib/server/store';
+import '../../styles/editorial.css';
+
+export const prerender = false;
+
+const service: Service | undefined = editorialServices.find(({ slug }) => slug === Astro.params.slug);
+let unavailable = false;
+const page = service
+  ? await getPublicPage(Astro.locals, `/services/${service.slug}/`).catch(() => {
+    unavailable = true;
+    return null;
+  })
+  : null;
+if (!page) Astro.response.status = unavailable ? 503 : 404;
+if (page && service) Astro.response.headers.set('X-NYCO-Release', String(page.releaseGeneration));
+
+const composition = pageComposition(page?.path ?? '', page?.composition).sections.filter(section => section.visible);
+const related = composition.find(section => section.id === 'related');
+const faqPage = page ? await getPublicPage(Astro.locals, '/faq/').catch(() => null) : null;
+const shared = sharedFaqsFor(faqPage?.composition, page?.path ?? '');
+const specialtyLinks = page && related ? (await Promise.all(related.references.map(async path => {
+  const item = serviceSpecialties.find(candidate => specialtyPath(candidate) === path);
+  const release = await getPublicPage(Astro.locals, path).catch(() => null);
+  return release?.releaseGeneration === page.releaseGeneration ? { path, label: item?.label ?? release.title, description: release.description } : null;
+}))).filter(item => item !== null) : [];
+---
+
+{page && service ? (
+  <PublicLayout title={page.title} description={page.description}>
+    {composition.map(section => {
+      switch (section.id) {
+        case 'hero': return <section class="wrap ed-hero ed-service-hero">
+      <nav class="ed-crumb" aria-label="Breadcrumb">
+        <a href="/services/">All services</a><span aria-hidden="true">/</span><span aria-current="page">{service.title}</span>
+      </nav>
+      <h1>{page.title}</h1>
+      <p class="ed-lead">{page.body || page.description || service.description}</p>
+      <div class="ed-actions">
+        {section.buttons.map((button, index) => <a class:list={['button', { primary: index === 0 }]} href={button.href}>{button.label}</a>)}
+      </div>
+    </section>;
+    case 'services': return <ServiceOfferings service={{ ...service, offeringsTitle: section.heading, caveat: section.description,
+      offerings: section.items.map(item => ({ title: item.title, description: item.description, checks: item.details?.map(detail => detail.value) })),
+    }} />;
+    case 'workflow': return <ServiceExample service={{ ...service, exampleTitle: section.heading,
+      example: section.items.map(item => ({ label: item.title, value: item.label ?? '', detail: item.description })),
+    }} />;
+    case 'intro': return <StructuredSections sections={page.sections} />;
+    case 'related': return specialtyLinks.length > 0 && (
+      <section class="wrap ed-section ed-faq" aria-labelledby="specialties-title">
+        <h2 id="specialties-title">{section.heading}</h2>
+        <div class="specialty-links">
+          {specialtyLinks.map(link => <a href={link.path}><strong>{link.label}</strong><span>{link.description}</span></a>)}
+        </div>
+      </section>
+    );
+    case 'faq': return section.items.length + shared.length > 0 && <section class="wrap ed-section ed-faq" aria-labelledby="questions-title">
+      <h2 id="questions-title">{section.heading}</h2>
+      <div>
+        {[...section.items, ...shared].map(question => (
+          <details><summary>{question.title}</summary><p>{question.description}</p></details>
+        ))}
+      </div>
+    </section>;
+    case 'closing': return <NextStep title={section.heading} description={section.description} buttons={section.buttons} />;
+    }
+  })}
+  </PublicLayout>
+) : <PageState unavailable={unavailable} />}
+
+<style>
+  .specialty-links { border-top: 1px solid var(--line); }
+  .specialty-links a { display: grid; gap: 6px; padding-block: 16px; border-bottom: 1px solid var(--line); text-decoration: none; }
+  .specialty-links strong { text-decoration: underline; text-decoration-color: var(--coral); text-underline-offset: .25em; }
+  .specialty-links span { color: var(--muted); }
+</style>

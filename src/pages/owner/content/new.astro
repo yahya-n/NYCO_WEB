@@ -1,0 +1,11 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import ContentEditor from '../../../components/owner/ContentEditor.astro';
+
+const base = Astro.locals.ownerBase;
+---
+<OwnerLayout title="New Insight" active="Content">
+  <PageHead title="New Insight" description="Create a practical article for the NYCO website." back={{ href: base + '/content/?type=article', label: 'Insights' }} />
+  <ContentEditor />
+</OwnerLayout>

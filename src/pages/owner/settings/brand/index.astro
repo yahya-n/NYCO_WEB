@@ -1,0 +1,175 @@
+---
+import OwnerLayout from '../../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../../components/owner/PageHead.astro';
+import SettingsNav from '../../../../components/owner/SettingsNav.astro';
+import { getPublicNavigation } from '../../../../lib/server/public-navigation';
+import { getContent } from '../../../../lib/server/store';
+import { defaultBrand, optionalNavigation } from '../../../../data/content-metadata';
+import { listMedia } from '../../../../lib/server/media';
+import RevisionHistory from '../../../../components/owner/RevisionHistory.astro';
+
+const base = Astro.locals.ownerBase;
+const origin = Astro.locals.publicOrigin;
+const navigation = await getPublicNavigation(Astro.locals);
+const record = await getContent(Astro.locals, 'site-brand').catch(() => null);
+const brandDraft = record?.draft.brand ?? defaultBrand;
+const assets = await listMedia(Astro.locals).catch(() => []);
+const publicUrl = (path: string) => new URL(path, origin).href;
+const palette = [
+  ['Warm paper', '--paper', '#F8F4F1'],
+  ['Cotton', '--cotton', '#FDFBF8'],
+  ['Ink', '--ink', '#1D1614'],
+  ['Pressed coral', '--coral', '#BA4A34'],
+];
+---
+
+<OwnerLayout title="Navigation & brand" active="Site settings">
+  <PageHead title="Navigation & brand" description="Review the public header, footer, and Hallmark Coral design system.">
+    <a class="owner-btn" slot="actions" href={origin}>View website <span aria-hidden="true">↗</span></a>
+  </PageHead>
+  <SettingsNav current="brand" />
+
+  {record && <section class="owner-section" aria-labelledby="brand-draft-heading">
+    <div class="owner-section-head"><h2 id="brand-draft-heading">Edit site settings draft</h2></div>
+    <form id="brand-editor" class="owner-form owner-panel owner-panel-pad" method="post" data-version={record.version} data-csrf={Astro.locals.csrfToken}>
+      <div class="owner-field"><label for="brand-name">Company display name</label><input id="brand-name" name="displayName" maxlength="80" value={brandDraft.displayName} required /></div>
+      <div class="owner-field"><label for="brand-tagline">Footer tagline</label><input id="brand-tagline" name="tagline" maxlength="180" value={brandDraft.tagline} /></div>
+      <div class="owner-field"><label for="brand-cta">Shared Contact button</label><input id="brand-cta" name="ctaLabel" maxlength="60" value={brandDraft.ctaLabel} required /></div>
+      {(['logoId', 'faviconId'] as const).map(key => <div class="owner-field"><label for={key}>{key === 'logoId' ? 'Approved logo' : 'Approved favicon'}</label>
+        <select id={key} name={key}><option value="">Use installed default</option>{assets.map(asset => <option value={asset.id} selected={brandDraft[key] === asset.id}>{asset.name}</option>)}</select>
+      </div>)}
+      <fieldset class="owner-field"><legend>Navigation labels, order and visibility</legend>
+        <div data-brand-links>{brandDraft.links.map(link => <div class="brand-nav-row" data-brand-link={link.path}>
+          <div class="owner-field"><label for={`brand-link-${link.path}`}>{link.path}</label><input id={`brand-link-${link.path}`} data-label value={link.label} maxlength="50" required /></div>
+          {optionalNavigation.includes(link.path) && <label class="owner-check"><input type="checkbox" data-visible checked={link.visible} />Show in navigation</label>}
+          <div class="owner-actions"><button class="owner-btn" type="button" data-move="up" aria-label={`Move ${link.label} up`}>↑</button><button class="owner-btn" type="button" data-move="down" aria-label={`Move ${link.label} down`}>↓</button></div>
+        </div>)}</div>
+        <p class="owner-muted">Only routes in the published release appear. Privacy and applicable Terms remain in the footer.</p>
+      </fieldset>
+      <fieldset class="owner-field"><legend>Footer contact and social links</legend>
+        {Array.from({ length: 4 }, (_, index) => <div class="brand-nav-row" data-contact-link>
+          <div class="owner-field"><label for={`contact-label-${index}`}>Link {index + 1} label</label><input id={`contact-label-${index}`} data-label maxlength="55" value={brandDraft.contactLinks[index]?.label} /></div>
+          <div class="owner-field"><label for={`contact-url-${index}`}>Link {index + 1} address</label><input id={`contact-url-${index}`} data-href type="url" maxlength="500" placeholder="https://" value={brandDraft.contactLinks[index]?.href} /></div>
+        </div>)}
+      </fieldset>
+      <div class="owner-form-footer">
+        <button class="owner-btn owner-primary" type="submit">Save draft</button>
+        <a href={base + '/preview/' + record.draft.id + '/'}>Preview saved draft</a>
+        <a href={base + '/publish/?revision=' + record.draft.id}>Review for publication</a>
+        <p class="owner-form-status" data-brand-status role="status">{Astro.url.searchParams.get('saved') === '1' ? 'Draft saved.' : ''}</p>
+      </div>
+    </form>
+    <RevisionHistory itemId={record.id} allowRecovery />
+  </section>}
+
+  <section class="owner-section" aria-labelledby="header-preview">
+    <div class="owner-section-head"><h2 id="header-preview">Public header preview</h2></div>
+    <div class="owner-panel brand-preview">
+      <a class="owner-brand" href={origin} aria-label="NYCO public homepage">NYCO</a>
+      <nav aria-label="Public navigation preview">
+        {navigation.primary.map(link => <a href={publicUrl(link.href)}>{link.label}</a>)}
+      </nav>
+      <a class="owner-btn owner-primary" href={publicUrl('/contact/')}>Start a project</a>
+    </div>
+  </section>
+
+  <section class="owner-section" aria-labelledby="navigation-heading">
+    <div class="owner-section-head"><h2 id="navigation-heading">Navigation links</h2></div>
+    <div class="owner-panel owner-panel-pad">
+      <p class="owner-muted">Published content determines which optional links appear.</p>
+      <dl class="owner-kv brand-links">
+        {navigation.primary.map(link => <div><dt>{link.label}</dt><dd><a href={publicUrl(link.href)}>{link.href}</a></dd></div>)}
+        <div><dt>Start a project</dt><dd><a href={publicUrl('/contact/')}>/contact/</a></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="owner-section" aria-labelledby="footer-heading">
+    <div class="owner-section-head"><h2 id="footer-heading">Public footer</h2></div>
+    <div class="owner-panel owner-panel-pad brand-footer">
+      {([['Services', navigation.serviceLinks], ['Explore', navigation.explore]] as const).map(([title, links]) => (
+        <div>
+          <h3>{title}</h3>
+          <ul>{links.map(link => <li><a href={publicUrl(link.href)}>{link.label}</a></li>)}</ul>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="owner-section" aria-labelledby="brand-heading">
+    <div class="owner-section-head"><h2 id="brand-heading">Hallmark Coral</h2></div>
+    <div class="owner-panel owner-panel-pad">
+      <p class="owner-muted">General Sans · NYCO wordmark</p>
+      <ul class="brand-palette">
+        {palette.map(([name, variable, hex]) => (
+          <li><span class="brand-swatch" style={`background: var(${variable})`} aria-hidden="true"></span><span>{name}</span><span class="owner-mono">{hex}</span></li>
+        ))}
+      </ul>
+      <a class="owner-list-link" href={base + '/settings/contact/'}>Open Contact form settings <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+</OwnerLayout>
+
+<style>
+  .brand-preview { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 18px 24px; }
+  .brand-preview nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .brand-preview nav a, .brand-footer a { display: inline-flex; align-items: center; min-height: 40px; }
+  .brand-links { margin-top: 12px; }
+  .brand-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .brand-footer ul, .brand-palette { margin: 8px 0 0; padding: 0; list-style: none; }
+  .brand-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 18px; margin-block: 16px 24px; }
+  .brand-palette li { display: grid; gap: 4px; }
+  .brand-swatch { display: block; height: 48px; border: 1px solid var(--control); border-radius: 6px; }
+  .brand-nav-row { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .brand-nav-row > .owner-field { flex: 1 1 180px; min-width: 0; }
+  @media (max-width: 767px) {
+    .brand-preview { align-items: start; flex-direction: column; padding: 16px; }
+    .brand-footer { gap: 14px; }
+  }
+</style>
+
+<script>
+  import { ownerError, ownerMutation, setStatus, trackDraft } from '../../../../lib/owner/client';
+  const form = document.querySelector<HTMLFormElement>('#brand-editor');
+  if (form) {
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const status = form.querySelector<HTMLElement>('[data-brand-status]')!;
+    const mutation = ownerMutation<{ id: string }>(form.dataset.csrf ?? '');
+    const tracking = trackDraft(form, status);
+    form.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-move]');
+      const row = button?.closest<HTMLElement>('[data-brand-link]');
+      if (!row) return;
+      const sibling = button?.dataset.move === 'up' ? row.previousElementSibling : row.nextElementSibling;
+      if (!sibling) return;
+      if (button?.dataset.move === 'up') sibling.before(row);
+      else sibling.after(row);
+      button?.focus();
+      tracking.markDirty();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const data = new FormData(form);
+      const val = (name: string) => String(data.get(name) ?? '');
+      const links = Array.from(form.querySelectorAll<HTMLElement>('[data-brand-link]')).map(row => ({
+        path: row.dataset.brandLink, label: row.querySelector<HTMLInputElement>('[data-label]')!.value,
+        visible: row.querySelector<HTMLInputElement>('[data-visible]')?.checked ?? true,
+      }));
+      const contactLinks = Array.from(form.querySelectorAll<HTMLElement>('[data-contact-link]')).map(row => ({
+        label: row.querySelector<HTMLInputElement>('[data-label]')!.value.trim(), href: row.querySelector<HTMLInputElement>('[data-href]')!.value.trim(),
+      })).filter(link => link.label || link.href);
+      const brand = { displayName: val('displayName'), tagline: val('tagline'), ctaLabel: val('ctaLabel'), logoId: val('logoId'), faviconId: val('faviconId'), links, contactLinks };
+      submit.disabled = true;
+      setStatus(status, 'Saving site settings draft…');
+      const response = await mutation('/api/v1/admin/content/site-brand', 'PATCH', { title: 'Navigation & brand', description: '', body: '', sections: [], brand }, form.dataset.version);
+      if (response.ok) {
+        tracking.clean();
+        location.assign(location.pathname + '?saved=1');
+        return;
+      }
+      setStatus(status, ownerError(response.code, response.unknown), true);
+      submit.disabled = false;
+    });
+  }
+</script>

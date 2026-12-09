@@ -1,0 +1,20 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+const base = Astro.locals.ownerBase ?? '/owner';
+if (Astro.locals.isOwner) return Astro.redirect(base + '/');
+---
+<OwnerLayout title="Sign in" gateway>
+  <section class="owner-panel owner-gateway-panel">
+    <h1>Sign in to NYCO CMS</h1>
+    {Astro.locals.localPreview ? (
+      <>
+        <p class="owner-muted">Open the local workspace to review synthetic content, form settings and inquiries.</p>
+        <form method="post" action="/api/local-owner/session">
+          <button class="owner-btn owner-primary" type="submit">Open local CMS <span aria-hidden="true">→</span></button>
+        </form>
+      </>
+    ) : (
+      <p>The NYCO CMS requires the owner’s verified identity and multi-factor authentication. Sign in through the owner workspace’s access provider.</p>
+    )}
+  </section>
+</OwnerLayout>

@@ -1,0 +1,33 @@
+---
+import { inquiryStatuses, ownerDate } from '../../lib/owner/view';
+
+interface Props {
+  heading: string;
+  headingId: string;
+  rows: { id: string; createdAt: string; deleteDueAt?: string | null; status: string }[];
+  empty: string;
+  inquiriesPath: string;
+  deadlines?: boolean;
+}
+const { heading, headingId, rows, empty, inquiriesPath, deadlines = true } = Astro.props;
+const statusLabels: Record<string, string> = Object.fromEntries(inquiryStatuses);
+---
+<section class="owner-section" aria-labelledby={headingId}>
+  <header class="owner-section-head"><h2 id={headingId}>{heading}</h2></header>
+  <div class="owner-panel owner-table-wrap">
+    {rows.length ? (
+      <table class="owner-table">
+        <caption class="owner-visually-hidden">{heading}</caption>
+        <thead><tr><th scope="col">Inquiry</th><th scope="col">Received</th>{deadlines && <th scope="col">Review date</th>}<th scope="col">Status</th></tr></thead>
+        <tbody>{rows.map(row => (
+          <tr>
+            <th scope="row"><a href={inquiriesPath + encodeURIComponent(row.id) + '/?from=retention'}>Inquiry <span class="owner-mono">{row.id.slice(0, 8)}</span></a></th>
+            <td data-label="Received"><time datetime={row.createdAt}>{ownerDate(row.createdAt)}</time></td>
+            {deadlines && <td data-label="Review date">{row.deleteDueAt && <time datetime={row.deleteDueAt}>{ownerDate(row.deleteDueAt)}</time>}</td>}
+            <td data-label="Status"><span class="owner-badge" data-state={row.status}>{statusLabels[row.status] ?? 'Unavailable'}</span></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    ) : <div class="owner-empty"><p>{empty}</p></div>}
+  </div>
+</section>

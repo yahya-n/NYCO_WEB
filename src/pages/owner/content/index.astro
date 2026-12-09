@@ -1,0 +1,46 @@
+---
+import OwnerLayout from '../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../components/owner/PageHead.astro';
+import LoadError from '../../../components/owner/LoadError.astro';
+import { listContent } from '../../../lib/server/store';
+import { contentTypes, ownerDate } from '../../../lib/owner/view';
+
+const base = Astro.locals.ownerBase;
+const items = await listContent(Astro.locals).catch(() => null);
+const tabs = [['all', 'All content'], ['page', 'Pages'], ['service', 'Services'], ['article', 'Insights'], ['legal', 'Legal']] as const;
+const requested = Astro.url.searchParams.get('type');
+const selected = tabs.find(([key]) => key === requested)?.[0] ?? 'all';
+const matches = items?.filter(item => item.type !== 'form_settings' && (selected === 'all' || item.type === selected));
+---
+<OwnerLayout title="Content library" active="Content">
+  <PageHead title="Content library" description="Manage the pages, services and articles on the NYCO website.">
+    <a slot="actions" class="owner-btn owner-primary" href={base + '/content/new/'}><span aria-hidden="true">+</span> New Insight</a>
+  </PageHead>
+  <nav aria-label="Content type" class="owner-filters">{tabs.map(([id, label]) => (
+    <a href={base + '/content/' + (id === 'all' ? '' : '?type=' + id)} aria-current={selected === id ? 'page' : undefined}>{label}</a>
+  ))}</nav>
+  {!matches ? <LoadError /> : matches.length === 0 ? (
+    <div class="owner-panel owner-empty"><h2>No content in this view</h2><p>Choose another content type to see its entries.</p></div>
+  ) : (
+    <div class="owner-panel owner-table-wrap">
+      <table class="owner-table">
+        <caption class="owner-visually-hidden">Website content</caption>
+        <thead><tr><th scope="col">Title and route</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{matches.map(item => {
+          const url = base + '/content/' + encodeURIComponent(item.id) + '/';
+          const state = item.draftRevoked || item.publishedRevoked ? 'issue' : item.draft.id === item.published?.id ? 'published' : 'draft';
+          const status = item.publishedRevoked ? 'Live revision withdrawn' : item.draftRevoked ? 'Draft withdrawn' : state === 'published' ? 'Active release' : 'Draft changes';
+          return (
+            <tr>
+              <th scope="row"><a href={url}>{item.draft.title}</a><span class="owner-subline owner-mono">{item.path}</span></th>
+              <td data-label="Type">{contentTypes[item.type] ?? item.type}</td>
+              <td data-label="Status"><span class="owner-badge" data-state={state}>{status}</span></td>
+              <td data-label="Updated"><time class="owner-mono" datetime={String(item.draft.savedAt)}>{ownerDate(item.draft.savedAt)}</time></td>
+              <td><a href={url}>Edit<span class="owner-visually-hidden"> {item.draft.title}</span></a></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </div>
+  )}
+</OwnerLayout>

@@ -1,0 +1,68 @@
+---
+import OwnerLayout from '../../../../layouts/OwnerLayout.astro';
+import PageHead from '../../../../components/owner/PageHead.astro';
+import SettingsNav from '../../../../components/owner/SettingsNav.astro';
+import LoadError from '../../../../components/owner/LoadError.astro';
+import { activityFilters, listOwnerActivity } from '../../../../lib/server/owner-activity';
+import { ownerDate } from '../../../../lib/owner/view';
+
+const locals = Astro.locals;
+const path = locals.ownerBase + '/settings/access/';
+const requested = Astro.url.searchParams.get('activity');
+const selected = activityFilters.find(([key]) => key === requested)?.[0] ?? 'all';
+const categories = Object.fromEntries(activityFilters);
+const activity = await listOwnerActivity(locals, selected).catch(() => null);
+---
+<OwnerLayout title="Owner access & activity" active="Access">
+  <PageHead title="Owner access & activity" description="Review workspace permissions and recent CMS changes." />
+  <SettingsNav current="access" />
+  <section class="owner-section" aria-labelledby="owner-permissions">
+    <div class="owner-section-head"><h2 id="owner-permissions">Roles and permissions</h2></div>
+    <div class="owner-settings-grid">
+      <div class="owner-panel owner-panel-pad">
+        <div class="owner-row-title">
+          <h3>Owner</h3>
+          <span class="owner-badge" data-state="published">Active session</span>
+        </div>
+        <p class="owner-muted">The owner can edit and publish content, configure the Contact form, and manage inquiry retention.</p>
+      </div>
+      <div class="owner-panel owner-panel-pad">
+        <h3>Sign-in</h3>
+        <p class="owner-muted">{locals.localPreview
+          ? 'This session uses the local preview sign-in on this device.'
+          : 'Cloudflare Access manages sign-in, multi-factor authentication and account recovery.'}</p>
+        <dl class="owner-kv">
+          <div><dt>Access level</dt><dd>Owner only</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <section class="owner-section" id="activity-log" aria-labelledby="owner-activity">
+    <div class="owner-section-head">
+      <h2 id="owner-activity">Activity log</h2>
+      <nav class="owner-activity-filters" aria-label="Filter activity">
+        {activityFilters.map(([key, label]) => (
+          <a class:list={['owner-btn', { 'owner-primary': selected === key }]} aria-current={selected === key ? 'page' : undefined} href={path + (key === 'all' ? '' : '?activity=' + key) + '#activity-log'}>{label}</a>
+        ))}
+      </nav>
+    </div>
+    {!activity ? <LoadError retry={path} /> : activity.length ? (
+      <div class="owner-panel owner-table-wrap">
+        <table class="owner-table">
+          <caption class="owner-visually-hidden">Recent owner actions</caption>
+          <thead><tr><th scope="col">Action</th><th scope="col">Category</th><th scope="col">State</th><th scope="col">Time</th></tr></thead>
+          <tbody>{activity.map(entry => (
+            <tr>
+              <th scope="row">{entry.action}</th>
+              <td data-label="Category">{categories[entry.category]}</td>
+              <td data-label="State">{entry.pending ? <span class="owner-badge" data-state="issue">Pending deletion</span> : 'Recorded'}</td>
+              <td data-label="Time"><time class="owner-mono" datetime={entry.timestamp}>{ownerDate(entry.timestamp)}</time></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    ) : (
+      <div class="owner-panel owner-empty"><p>{selected === 'all' ? 'No owner activity has been recorded.' : 'No activity has been recorded in this category.'}</p></div>
+    )}
+  </section>
+</OwnerLayout>

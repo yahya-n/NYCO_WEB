@@ -1,0 +1,17 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+  back?: { href: string; label: string };
+}
+const { title, description, back } = Astro.props;
+---
+<header class="owner-page-head">
+  <div>
+    {back && <a class="owner-breadcrumb" href={back.href}><span aria-hidden="true">←</span> {back.label}</a>}
+    {Astro.slots.has('meta') && <div class="owner-head-meta"><slot name="meta" /></div>}
+    <h1>{title}</h1>
+    {description && <p>{description}</p>}
+  </div>
+  {Astro.slots.has('actions') && <div class="owner-actions"><slot name="actions" /></div>}
+</header>

@@ -1,0 +1,87 @@
+---
+import OwnerLayout from '../../layouts/OwnerLayout.astro';
+import PageHead from '../../components/owner/PageHead.astro';
+import LoadError from '../../components/owner/LoadError.astro';
+import { listContent, listInquiries, getLiveGeneration, getPublicForm } from '../../lib/server/store';
+import { ownerDate } from '../../lib/owner/view';
+
+const base = Astro.locals.ownerBase;
+const result = await Promise.all([
+  listContent(Astro.locals),
+  listInquiries(Astro.locals, 'new'),
+  getLiveGeneration(Astro.locals),
+  getPublicForm(Astro.locals),
+]).catch(() => null);
+const [items, inquiries, generation, form] = result ?? [[], [], null, null];
+const pending = items.filter(item => !item.draftRevoked && item.published?.id !== item.draft.id);
+const recent = [...items].sort((a, b) => new Date(b.draft.savedAt).getTime() - new Date(a.draft.savedAt).getTime()).slice(0, 5);
+const href = (id: string) => id === 'contact-form' ? base + '/settings/contact/' : base + '/content/' + encodeURIComponent(id) + '/';
+---
+<OwnerLayout title="Overview" active="Overview">
+  <PageHead title="Overview" description="Review website drafts, contact form settings, and incoming inquiries.">
+    <a slot="actions" class="owner-btn owner-primary" href={base + '/content/'}>Open content library <span aria-hidden="true">→</span></a>
+  </PageHead>
+  {!result ? <LoadError /> : (
+    <>
+      <section class="owner-section" aria-labelledby="attention-title">
+        <header class="owner-section-head">
+          <h2 id="attention-title">Needs attention</h2>
+          <p class="owner-mono">{Math.min(pending.length, 5) + Math.min(inquiries.length, 5)} shown</p>
+        </header>
+        <div class="owner-panel">
+          <div class="owner-list-group">
+            <h3>Drafts awaiting review</h3>
+            {pending.length ? <ul class="owner-list">{pending.slice(0, 5).map(item => (
+              <li>
+                <div>
+                  <div class="owner-row-title"><strong>{item.draft.title}</strong><span class="owner-badge" data-state="draft">Draft</span></div>
+                  <p>Saved {ownerDate(item.draft.savedAt)}</p>
+                </div>
+                <a href={href(item.id)}>Continue editing <span aria-hidden="true">→</span><span class="owner-visually-hidden"> {item.draft.title}</span></a>
+              </li>
+            ))}</ul> : <p class="owner-muted">No unpublished changes.</p>}
+          </div>
+          <div class="owner-list-group">
+            <h3>New inquiries</h3>
+            {inquiries.length ? <ul class="owner-list">{inquiries.slice(0, 5).map(inquiry => (
+              <li>
+                <div>
+                  <div class="owner-row-title"><strong>{inquiry.serviceLabel} inquiry</strong><span class="owner-badge" data-state="new">New</span></div>
+                  <p>{ownerDate(inquiry.createdAt)}</p>
+                </div>
+                <a href={base + '/inquiries/' + encodeURIComponent(inquiry.id) + '/'}>Open inquiry <span aria-hidden="true">→</span><span class="owner-visually-hidden"> from {inquiry.name}</span></a>
+              </li>
+            ))}</ul> : <p class="owner-muted">No new inquiries.</p>}
+            <a class="owner-list-link" href={base + '/inquiries/'}>Go to inquiries <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </section>
+      <section class="owner-section" aria-labelledby="state-title">
+        <header class="owner-section-head"><h2 id="state-title">Website state</h2></header>
+        <div class="owner-panel">
+          <div class="owner-list-group">
+            <h3>Publication</h3>
+            <ul class="owner-list">
+              <li>
+                <p>{generation ? 'Active generation ' + generation : 'No release has been activated.'}</p>
+                <a href={base + '/publish/'}>Open publish review <span aria-hidden="true">→</span></a>
+              </li>
+              <li>
+                <p>{form?.enabled ? 'Contact form enabled' : 'Contact form closed'}</p>
+                <a href={base + '/settings/contact/'}>Open form settings <span aria-hidden="true">→</span></a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+      {recent.length > 0 && <section class="owner-section" aria-labelledby="activity-title">
+        <header class="owner-section-head"><h2 id="activity-title">Recent saves</h2></header>
+        <div class="owner-panel owner-list-group">
+          <ul class="owner-list">{recent.map(item => (
+            <li><a href={href(item.id)}>{item.draft.title}</a><time datetime={String(item.draft.savedAt)}>{ownerDate(item.draft.savedAt)}</time></li>
+          ))}</ul>
+        </div>
+      </section>}
+    </>
+  )}
+</OwnerLayout>

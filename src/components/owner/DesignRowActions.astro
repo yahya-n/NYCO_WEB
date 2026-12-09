@@ -1,0 +1,14 @@
+---
+interface Props {
+  label: string;
+}
+const { label } = Astro.props;
+---
+<div class="owner-actions design-row-actions">
+  <button type="button" class="owner-btn" data-design-action="up" aria-label={`Move ${label} up`}>↑</button>
+  <button type="button" class="owner-btn" data-design-action="down" aria-label={`Move ${label} down`}>↓</button>
+  <button type="button" class="owner-btn" data-design-action="remove">Remove {label}</button>
+</div>
+<style>
+  .design-row-actions { margin-top: .5rem; }
+</style>

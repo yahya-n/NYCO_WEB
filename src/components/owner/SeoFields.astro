@@ -1,0 +1,61 @@
+---
+import type { SeoFields } from '../../data/content-metadata';
+import { listMedia } from '../../lib/server/media';
+
+interface Props {
+  seo?: SeoFields;
+  headline?: string;
+  description?: string;
+  path?: string;
+  published?: boolean;
+}
+const { seo, headline, description, path, published } = Astro.props;
+const approved = await listMedia(Astro.locals).catch(() => []);
+const displayUrl = path ? new URL(path, Astro.locals.publicOrigin).href : Astro.locals.publicOrigin;
+const socialImage = seo?.socialImageId && approved.find(asset => asset.id === seo.socialImageId);
+---
+<section class="owner-panel owner-panel-pad owner-form" id="metadata" aria-labelledby="metadata-title" data-seo-fields>
+  <h2 id="metadata-title">Search and sharing</h2>
+  <p class="owner-muted" data-indexing-status>{Astro.locals.localPreview
+    ? 'Local preview pages are excluded from indexing.'
+    : published ? 'Publishing updates metadata for the indexable public page. Saved drafts and private previews stay excluded from indexing.'
+      : 'This page is private until publication.'}</p>
+  <label class="owner-field"><span class="owner-label">Search title</span>
+    <input name="seoTitle" maxlength="90" value={seo?.title} placeholder="Use the page heading" />
+  </label>
+  <label class="owner-field"><span class="owner-label">Social title</span>
+    <input name="socialTitle" maxlength="100" value={seo?.socialTitle} placeholder="Use the search title" />
+  </label>
+  <label class="owner-field"><span class="owner-label">Social description</span>
+    <textarea name="socialDescription" maxlength="300" rows="3" placeholder="Use the page summary">{seo?.socialDescription}</textarea>
+  </label>
+  <label class="owner-field"><span class="owner-label">Approved social image</span>
+    <select name="socialImageId">
+      <option value="">No social image</option>
+      {seo?.socialImageId && !socialImage && <option value={seo.socialImageId} selected>Unavailable image</option>}
+      {approved.map(asset => <option value={asset.id} selected={asset.id === seo?.socialImageId}>{asset.name}</option>)}
+    </select>
+  </label>
+  <label class="owner-field"><span class="owner-label">Redirect these old paths to this page</span>
+    <textarea name="seoRedirects" rows="2" maxlength="1240" placeholder="/older-page/">{seo?.redirects.join('\n')}</textarea>
+    <small>Enter one old path per line. Publication review checks for conflicts with existing pages.</small>
+  </label>
+  <div class="owner-field-panel seo-preview">
+    <h3>Search result</h3>
+    <p class="owner-muted seo-url">{displayUrl}</p>
+    <strong data-search-title>{seo?.title || headline || 'Page heading'}</strong>
+    <p data-search-description>{description || 'Page summary'}</p>
+  </div>
+  <div class="owner-field-panel seo-preview">
+    <h3>Social sharing card</h3>
+    <img data-social-thumbnail src={socialImage ? `/api/v1/admin/media/${socialImage.id}/thumb` : undefined}
+      alt="" width="480" height="270" hidden={!socialImage} />
+    <strong data-social-title>{seo?.socialTitle || seo?.title || headline || 'Page heading'}</strong>
+    <p data-social-description>{seo?.socialDescription || description || 'Page summary'}</p>
+  </div>
+</section>
+<style>
+  .seo-preview > * + * { margin-top: .35rem; }
+  .seo-preview .seo-url { overflow-wrap: anywhere; }
+  .seo-preview img { max-width: 100%; height: auto; max-height: 180px; object-fit: cover; border-radius: 6px; }
+</style>

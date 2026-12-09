@@ -1,0 +1,64 @@
+---
+import { faqPlacementOptions, type PageDesignItem, type PageSectionDefinition } from '../../data/page-compositions';
+import DesignRowActions from './DesignRowActions.astro';
+
+interface Props {
+  item?: PageDesignItem;
+  definition: PageSectionDefinition;
+  sharedFaq?: boolean;
+}
+const { item, definition, sharedFaq = false } = Astro.props;
+const includes = (field: PageSectionDefinition['itemFields'][number]) => definition.itemFields.includes(field);
+const question = sharedFaq || definition.id === 'faq';
+const entryLabel = question ? 'question' : definition.id === 'workflow' ? 'step' : 'item';
+---
+<fieldset class="owner-field-panel" data-design-entry>
+  <legend>{question ? 'Question and answer' : definition.id === 'workflow' ? 'Workflow step' : 'Item'}</legend>
+  <label class="owner-field">
+    <span class="owner-label">{question ? 'Question' : 'Title'}</span>
+    <input data-design-field="title" required maxlength="150" value={item?.title} />
+  </label>
+  <label class="owner-field">
+    <span class="owner-label">{question ? 'Answer' : 'Description'}</span>
+    <textarea data-design-field="description" rows="3" maxlength="3000">{item?.description}</textarea>
+  </label>
+  {includes('href') && <label class="owner-field">
+    <span class="owner-label">Website destination</span>
+    <input data-design-field="href" maxlength="200" value={item?.href} placeholder="/services/websites/" />
+  </label>}
+  {includes('label') && <label class="owner-field">
+    <span class="owner-label">{definition.defaults.id === 'workflow' && item?.details ? 'Status' : 'Supporting label'}</span>
+    <input data-design-field="label" maxlength="160" value={item?.label} />
+  </label>}
+  {includes('anchor') && <label class="owner-field">
+    <span class="owner-label">Section anchor</span>
+    <input data-design-field="anchor" maxlength="64" pattern="[a-z][a-z0-9-]*" value={item?.anchor} placeholder="software" />
+  </label>}
+  {includes('references') && <fieldset class="owner-field-panel">
+    <legend>Show this question on</legend>
+    {faqPlacementOptions.map(option => (
+      <label class="owner-check"><input type="checkbox" data-design-placement value={option.value}
+        checked={item ? item.references?.includes(option.value) : option.value === '/faq/'} />{option.label}</label>
+    ))}
+  </fieldset>}
+  {includes('details') && <div data-design-collection data-max="8">
+    <div class="owner-section-fields" data-design-list="details">
+      {(item?.details ?? []).map(detail => (
+        <div class="owner-field-panel" data-design-entry>
+          <label class="owner-field"><span class="owner-label">Detail label</span><input data-design-field="label" maxlength="100" value={detail.label} /></label>
+          <label class="owner-field"><span class="owner-label">Detail</span><textarea data-design-field="value" required maxlength="600" rows="2">{detail.value}</textarea></label>
+          <DesignRowActions label="detail" />
+        </div>
+      ))}
+    </div>
+    <template>
+      <div class="owner-field-panel" data-design-entry>
+        <label class="owner-field"><span class="owner-label">Detail label</span><input data-design-field="label" maxlength="100" /></label>
+        <label class="owner-field"><span class="owner-label">Detail</span><textarea data-design-field="value" required maxlength="600" rows="2"></textarea></label>
+        <DesignRowActions label="detail" />
+      </div>
+    </template>
+    <button type="button" class="owner-btn" data-design-add>Add detail</button>
+  </div>}
+  <DesignRowActions label={entryLabel} />
+</fieldset>
