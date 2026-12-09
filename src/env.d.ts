@@ -17,6 +17,8 @@ interface NycoBindings {
   GMAIL_SMTP_USERNAME?: string;
   GMAIL_SMTP_APP_PASSWORD?: string;
   GMAIL_SMTP_TO?: string;
+  CLOUDFLARE_MAIL_RELAY_URL?: string;
+  CLOUDFLARE_MAIL_RELAY_SECRET?: string;
   RESEND_API_KEY?: string;
   INQUIRY_MAIL_FROM?: string;
   INQUIRY_MAIL_TO?: string;

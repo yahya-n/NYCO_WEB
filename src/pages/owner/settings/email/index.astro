@@ -32,7 +32,7 @@ const setupState = { configured: 'Configured', invalid: 'Configuration needs rev
         <dl class="owner-kv">
           <div><dt>Setup</dt><dd>{setupState[setup.state]}</dd></div>
           <div><dt>Sender</dt><dd>{setup.usernamePresent ? 'Configured' : 'Missing'}</dd></div>
-          <div><dt>{setup.provider === 'Resend' ? 'API key' : 'App password'}</dt><dd>{setup.credentialPresent ? 'Configured' : 'Missing'}</dd></div>
+          <div><dt>{setup.credentialLabel}</dt><dd>{setup.credentialPresent ? 'Configured' : 'Missing'}</dd></div>
           <div><dt>Recipient</dt><dd>{setup.maskedRecipient ?? (setup.recipientPresent ? 'Needs verification' : 'Missing')}</dd></div>
         </dl>
         <p class="owner-muted">Change the public fallback address in <a href={locals.ownerBase + '/settings/contact/'}>Contact form settings</a>.</p>

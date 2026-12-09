@@ -1,7 +1,7 @@
 import { sha256, type StoreLocals } from './database';
 import { expectKeys, RequestError } from './http';
 import type { NotificationStatus } from './models';
-import { sendBoundedNotification, type NotificationProvider } from './notifications';
+import { sendBoundedNotification, testNotification, type NotificationProvider } from './notifications';
 import { ownerDatabase } from './store';
 
 export const notificationFilters = ['attention', 'queued', 'failed', 'unknown', 'accepted', 'all'] as const;
@@ -117,8 +117,7 @@ export async function runMailTest(locals: StoreLocals, key: string, input: Recor
 
   const outcome = await sendBoundedNotification(provider, {
     idempotencyKey: `nyco-email-test:${key}`,
-    subject: 'NYCO notification test',
-    body: 'This is a test of the NYCO inquiry notification setup.',
+    ...testNotification,
   });
   const state: TestStatus = outcome.status === 'accepted' ? 'provider_accepted' : outcome.status === 'unknown' ? 'unknown' : 'failed';
   const reason = outcome.status === 'accepted' ? null : outcome.status === 'unknown' ? 'acceptance_unconfirmed' : outcome.category;

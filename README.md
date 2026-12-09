@@ -55,7 +55,11 @@ For the Render preview, seed with `node scripts/render-preview.mjs` and set `SIT
 
 Set `PUBLIC_ORIGIN` to a verified custom HTTPS domain to serve the public preview there. Open `/owner/` on that domain to reach the CMS on the Render hostname.
 
-Render stores both WebP variants in a private Supabase table with a 64 MiB media quota. To use Cloudinary for new uploads, set `CLOUDINARY_URL` to its authenticated connection URL. Existing database images remain available through the same media permission checks. For email on Render Free, configure `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while the service is awake.
+Render stores both WebP variants in a private Supabase table with a 64 MiB media quota. To use Cloudinary for new uploads, set `CLOUDINARY_URL` to its authenticated connection URL. Existing database images remain available through the same media permission checks.
+
+For Gmail notifications on Render Free, deploy [`src/workers/inquiry-mail-relay.ts`](src/workers/inquiry-mail-relay.ts) as a Cloudflare Worker module with `cloudflare:sockets` external. Set `GMAIL_SMTP_USERNAME` to the owner mailbox and `OWNER_INBOX_URL` to the protected CMS inbox. Set `GMAIL_SMTP_APP_PASSWORD` and `MAIL_RELAY_SECRET` as Worker secrets. Use a randomly generated 64-character hexadecimal relay secret. On Render, set `CLOUDFLARE_MAIL_RELAY_SECRET` to the same secret, `CLOUDFLARE_MAIL_RELAY_URL` to the Worker's HTTPS `/send` endpoint, and `INQUIRY_MAIL_TO` to the owner mailbox.
+
+The Resend integration uses `RESEND_API_KEY`, `INQUIRY_MAIL_FROM`, and `INQUIRY_MAIL_TO` with a verified sender. Email retries run while Render is awake.
 
 Use the CMS Contact form checklist to publish an approved Privacy policy and activate inquiries on the custom public domain. Inquiries can use the canonical domain while the Render hostname serves as a preview and CMS entry point.
 
